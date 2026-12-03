@@ -45,6 +45,62 @@ function repairCorrections(input,foods){
  }
  return{text,notes};
 }
+// Handle a spoken revision when iOS Dictation transcribes a different food.
+// Only replace the immediately preceding quantified clause when an explicit correction cue exists.
+function repairCrossFood(input,foods){
+ let text=input,notes=[];
+ for(let pass=0;pass<5;pass++){
+  const marker=/\b(?:nein|nee|sorry|korrektur|ich meine|ich meinte|stattdessen|sondern|das waren|das war|falsch|ups)\b/g;
+  let found,changed=false;
+  while((found=marker.exec(text))){
+   const before=text.slice(0,found.index),after=text.slice(found.index+found[0].length);
+   const left=qtyList(before).at(-1),right=qtyList(after)[0];
+   if(!left)continue;
+   const leftSegment=before.slice(left.end).trim().replace(/\b(?:und|mit|dazu|also|ahm|aehm)\b/g,' ').trim();
+   if(!leftSegment||leftSegment.split(' ').length>8)continue;
+   if(right){
+    const between=after.slice(0,right.start);
+    if(between.length>60||/\b(?:nochmal|zusaetzlich|extra|ausserdem)\b/.test(between))continue;
+    const rightText=after.slice(right.end,Math.min(after.length,right.end+80));
+    if(!rightText.trim()||/^(?:\s*und\s*\d)/.test(rightText))continue;
+    text=(before.slice(0,left.start)+' '+after.slice(right.start)).replace(/\s+/g,' ').trim();
+    notes.push('Sprachkorrektur: Die unmittelbar vorherige Mengen-/Lebensmittelangabe wurde ersetzt.');changed=true;break;
+   }
+   // "300 Gramm Bier, nein Skyr" - maintain the amount, replace just the name.
+   const replacement=after.replace(/^\s*(?:das\s+(?:waren|war)|ich\s+(?:meinte|meine)|eigentlich|doch|nur)\s*/,'').trim();
+   if(replacement&&replacement.split(' ').length<=7&&identify(replacement,foods).length){
+     text=(before.slice(0,left.start)+' '+left.raw+' '+replacement).replace(/\s+/g,' ').trim();
+     notes.push('Sprachkorrektur: Menge übernommen, Lebensmittel ersetzt.');changed=true;break;
+   }
+  }
+  if(!changed)break;
+ }
+ // E.g. "300 Gramm Skyr, nicht Bier": a negated food must never become another entry.
+ text=text.replace(/\b(?:nicht|anstatt)\s+[a-z][a-z\s-]{0,40}(?=$)/,'').trim();
+ return{text,notes};
+}
+function isCorrection(text){return /^\s*(?:nein|nee|sorry|korrektur|ich\s+meinte|ich\s+meine|das\s+(?:waren|war)|falsch|stattdessen|doch)\b/i.test(norm(text))}
+// Safely apply a follow-up correction to a preview or to a COPY of the last saved meal.
+function applyCorrection(previous,text,foods){
+ const cleanText=norm(text), parsed=parse(text,foods), notes=[...parsed.notes];
+ const newItems=parsed.items.filter(x=>x.foodId&&x.quantity>0);
+ if(!isCorrection(text)||newItems.length!==1)return{applied:false,items:previous,notes:['Korrektur bitte mit einem eindeutigen Produkt und einer Menge diktieren (z. B. „Nein, 300 Gramm Skyr statt Bier“).'],candidates:[]};
+ const incoming=newItems[0];
+ const neg=cleanText.match(/\b(?:nicht|statt|anstatt)\s+([a-z][a-z\s-]{1,34})(?=$|\s+sondern)/);
+ const negative=neg?neg[1].trim():'';
+ let candidates=[];
+ if(negative){candidates=previous.map((it,i)=>({it,i})).filter(({it})=>{
+   const f=foods.find(f=>f.id===it.foodId);
+   return norm(it.label||'').includes(negative)||negative.includes(norm(it.label||''))||(f?[f.name,...(f.aliases||[])].some(a=>norm(a)===negative):false)
+ }).map(x=>x.i)}
+ if(candidates.length!==1)candidates=previous.map((x,i)=>({x,i})).filter(o=>o.x.foodId===incoming.foodId).map(o=>o.i);
+ if(candidates.length!==1&&previous.length===1)candidates=[0];
+ if(candidates.length!==1)return{applied:false,items:previous,notes:['Nicht eindeutig: Bitte das zu ersetzende Lebensmittel in der Liste auswählen.'],candidates:previous.map((_,i)=>i),replacement:incoming};
+ const ix=candidates[0],old=previous[ix];
+ const items=previous.map((it,i)=>i===ix?{...incoming,sourceAlias:old.sourceAlias||old.label||'',correctedFrom:old.label||'',review:incoming.review||''}:({...it}));
+ notes.push(`Korrektur übernommen: „${old.label||'unbekannt'}“ wurde durch „${incoming.label}“ ersetzt; nichts wurde doppelt addiert.`);
+ return{applied:true,items,notes,oldLabel:old.label||'',newFoodId:incoming.foodId};
+}
 function identifyBrandReview(text,match,next){
  const after=text.slice(match.end,next?next.start:Math.min(text.length,match.end+60));
  const found=after.match(/\bvon\s+(dm|netto|lidl|aldi|kaufland|rewe|edeka|penny|rossmann)\b/);
@@ -53,7 +109,7 @@ function identifyBrandReview(text,match,next){
  if(product.includes(brand))return'';
  return `Marke ${brand.toUpperCase()} genannt, aber für dieses Produkt sind keine verifizierten Markenwerte hinterlegt. Allgemeiner Katalogwert – bitte Packung prüfen.`;
 }
-function parse(input,foods){const raw=String(input||'').trim();if(!raw)return{items:[],notes:[],cleaned:''};const fix=repairCorrections(norm(raw),foods),text=fix.text,matches=identify(text,foods),notes=[...fix.notes],items=[];
+function parse(input,foods){const raw=String(input||'').trim();if(!raw)return{items:[],notes:[],cleaned:''};const cross=repairCrossFood(norm(raw),foods),fix=repairCorrections(cross.text,foods),text=fix.text,matches=identify(text,foods),notes=[...cross.notes,...fix.notes],items=[];
  if(!matches.length){const q=qtyList(text);if(q.length){notes.push('Keine passenden Lebensmittel gefunden. Bitte manuell auswählen.');for(let i=0;i<q.length;i++){const next=q[i+1];items.push({foodId:'',quantity:q[i].q,unit:q[i].unit||'g',label:text.slice(q[i].end,next?next.start:undefined).trim()||'Unbekannt',unknown:true});}}else notes.push('Keine Lebensmittel erkannt. Beispiel: „100 Gramm Reis, 3 Eier“.');return{items,notes,cleaned:clean(raw)}}
  const consumed=[];
  for(let i=0;i<matches.length;i++){
@@ -88,5 +144,5 @@ function parse(input,foods){const raw=String(input||'').trim();if(!raw)return{it
  // No invisible guesses: unmatched names are shown for user confirmation, and unrecognized products remain unsaved.
  return{items,notes,cleaned:clean(raw)};
 }
-window.ENFLAME_PARSER={parse,norm,clean,foodCalc,findFood};
+window.ENFLAME_PARSER={parse,norm,clean,foodCalc,findFood,applyCorrection,isCorrection};
 })();
