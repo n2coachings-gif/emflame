@@ -1,42 +1,57 @@
-/* Kostenlose, deterministische Erkennung. Keine KI, keine Netzwerkverbindung.
-   Bewusst konservativ: unerkannte Lebensmittel werden NICHT geschätzt. */
+/* ENFLAME Smart Parser V2. Entirely local; not a generative AI.
+   Never invent nutrition values for unresolved text. */
 (function(){
 'use strict';
-const WORDNUM={ein:1,eine:1,einen:1,einem:1,einer:1,zwei:2,drei:3,vier:4,fuenf:5,fünf:5,sechs:6,sieben:7,acht:8,neun:9,zehn:10};
-const QRE=/(\d+(?:[.,]\d+)?|\b(?:ein(?:e|en|em|er)?|zwei|drei|vier|fünf|fuenf|sechs|sieben|acht|neun|zehn)\b)\s*(kilogramm|gramm|milliliter|packungen|packung|portionen|portion|stück|stueck|stk\.?|kg|gr\.?|g|ml|l)?(?=\s|[a-zäöüß])/gi;
-const filler=/\b(?:ähm+|aehm+|hm+|äh|aeh|quasi|sozusagen|halt|also|irgendwie|heute|morgen|früh|frueh|ich|habe|hatte|gegessen|gehabt|nochmal|noch|dann|dazu|zusätzlich|zusaetzlich|und|mit|zum|zur|dem|den|die|das|der|einfach|bitte|ca|circa|etwa|ungefähr|ungefaehr)\b/gi;
-function norm(x){return String(x||'').toLocaleLowerCase('de-DE').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ß/g,'ss').replace(/[^a-z0-9.,\s-]/g,' ').replace(/\s+/g,' ').trim()}
-function clean(x){return String(x||'').replace(filler,' ').replace(/\s+/g,' ').trim()}
-function findFood(segment,foods){const s=norm(segment);let best=null,score=0;for(const f of foods){for(const alias of [...(f.aliases||[]),f.name]){const n=norm(alias);const ix=s.indexOf(n);if(ix>=0){const left=ix===0||!/[a-z0-9]/.test(s[ix-1]);const right=ix+n.length>=s.length||!/[a-z0-9]/.test(s[ix+n.length]);if(left&&right&&n.length>score){best=f;score=n.length}}}}return best}
-function foodCalc(food,quantity,unit){if(!food||!Number.isFinite(quantity)||quantity<=0)return null;let grams=quantity;
-  if(unit==='kg')grams=quantity*1000;
-  else if(unit==='l')grams=quantity*1000;
-  else if(unit==='piece')grams=quantity*(food.pieceWeight||100);
-  else if(unit==='pack')grams=quantity*(food.pieceWeight||100);
-  if(food.id==='egg'&&unit==='piece')return {kcal:food.pieceKcal*quantity,p:food.pieceP*quantity,c:food.pieceC*quantity,f:food.pieceF*quantity,grams};
-  const mul=grams/100;return {kcal:food.kcal*mul,p:food.p*mul,c:food.c*mul,f:food.f*mul,grams};
+const WORDNUM={ein:1,eine:1,einen:1,einem:1,einer:1,einmal:1,halb:.5,halbe:.5,halben:.5,halbes:.5,zwei:2,drei:3,vier:4,fuenf:5,funf:5,sechs:6,sieben:7,acht:8,neun:9,zehn:10,elf:11,zwoelf:12};
+function norm(x){return String(x||'').toLocaleLowerCase('de-DE').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ß/g,'ss').replace(/,(?![0-9])/g,' ').replace(/(?<![0-9]),/g,' ').replace(/\.(?![0-9])/g,' ').replace(/[^a-z0-9.,\s]/g,' ').replace(/\s+/g,' ').trim()}
+const filler=/\b(?:aehm|ae?hm+|ähm|hm+|aeh|quasi|sozusagen|halt|irgendwie|heute|morgen|frueh|ich|habe|hatte|gegessen|gehabt|nochmal|noch|dann|dazu|zusaetzlich|und|mit|zum|zur|dem|den|die|das|der|bitte|ca|circa|etwa|ungefaehr)\b/gi;
+function clean(x){return norm(x).replace(filler,' ').replace(/\s+/g,' ').trim()}
+function escapeRE(s){return s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}
+const quantityRE=/\b(\d+(?:[.,]\d+)?|ein(?:mal|e|en|em|er)?|halb(?:e|en|es)?|zwei|drei|vier|fuenf|funf|sechs|sieben|acht|neun|zehn|elf|zwoelf)\s*(kilogramm|kilo|kg|gramm|gr|g|milliliter|ml|liter|l|stueck|stk|portionen|portion|packungen|packung|riegel|scheiben|waffeln|kekse)?\b/g;
+function qtyList(s){const out=[];quantityRE.lastIndex=0;let m;while((m=quantityRE.exec(s))){let q=WORDNUM[m[1]]??Number(m[1].replace(',','.'));if(!Number.isFinite(q)||q<=0)continue;const t=m[2]||'';const unit=/^(kg|kilo)/.test(t)?'kg':/^(milliliter|ml)/.test(t)?'ml':/^(liter|l)$/.test(t)?'l':/^(gramm|gr|g)$/.test(t)?'g':/^(stueck|stk|portion|pack|riegel|scheiben|waffeln|kekse)/.test(t)?'piece':'';out.push({q,unit,start:m.index,end:quantityRE.lastIndex,raw:m[0]});}return out}
+function foodCalc(food,quantity,unit){if(!food||!Number.isFinite(Number(quantity))||quantity<=0)return null;let grams=+quantity;
+ if(unit==='kg'||unit==='l')grams*=1000;
+ else if(unit==='piece'||unit==='pack')grams*=Number(food.pieceWeight)||100;
+ if(food.id==='egg'&&unit==='piece')return{kcal:food.pieceKcal*quantity,p:food.pieceP*quantity,c:food.pieceC*quantity,f:food.pieceF*quantity,grams};
+ const m=grams/100;return{kcal:(food.kcal||0)*m,p:(food.p||0)*m,c:(food.c||0)*m,f:(food.f||0)*m,grams};
 }
-function parse(text,foods){const raw=String(text||'').trim();if(!raw)return {items:[],notes:[],cleaned:''};
- const matches=[];QRE.lastIndex=0;let m;
- while((m=QRE.exec(raw))!==null){
-   // Prevent accidental matching of numbers embedded in words or times.
-   if(m.index>0&&/[\w]/.test(raw[m.index-1]))continue;
-   const q=WORDNUM[norm(m[1])]||Number(m[1].replace(',','.'));if(!Number.isFinite(q)||q<=0)continue;
-   const unitText=norm(m[2]||'');let unit=unitText.startsWith('kilo')||unitText==='kg'?'kg':unitText.startsWith('milli')||unitText==='ml'?'ml':unitText==='l'?'l':unitText.startsWith('pack')?'pack':unitText.startsWith('st')?'piece':unitText==='gramm'||unitText==='gr'||unitText==='g'?'g':'';
-   matches.push({start:m.index,end:QRE.lastIndex,quantity:q,unit});
- }
- const items=[];const notes=[];
+function aliasList(foods){let out=[];for(let i=0;i<foods.length;i++){const f=foods[i];for(const raw of [...(f.aliases||[]),f.name]){const a=norm(raw);if(a.length>=3&&!out.some(x=>x.alias===a&&x.food.id===f.id))out.push({food:f,alias:a,index:i});}}return out}
+function identify(text,foods){const all=[];const aliases=aliasList(foods);for(const a of aliases){const regex=new RegExp('(?:^|\\s)('+escapeRE(a.alias)+')(?=$|\\s)','g');let m;while((m=regex.exec(text))){const start=m.index+(m[0].length-m[1].length);all.push({...a,start,end:start+m[1].length,score:a.alias.length});}
+ }all.sort((a,b)=>a.start-b.start||b.score-a.score||a.index-b.index);const picked=[];for(const a of all){if(picked.some(p=>a.start<p.end&&a.end>p.start))continue;picked.push(a)}return picked.sort((a,b)=>a.start-b.start)}
+function findFood(segment,foods){const s=norm(segment);let best=identify(s,foods);return best.length?best.sort((a,b)=>b.alias.length-a.alias.length)[0].food:null}
+function parse(input,foods){const raw=String(input||'').trim();if(!raw)return{items:[],notes:[],cleaned:''};const text=norm(raw), matches=identify(text,foods),notes=[],items=[];
+ if(!matches.length){const q=qtyList(text);if(q.length){notes.push('Keine passenden Lebensmittel gefunden. Bitte manuell auswählen.');for(let i=0;i<q.length;i++){const next=q[i+1];items.push({foodId:'',quantity:q[i].q,unit:q[i].unit||'g',label:text.slice(q[i].end,next?next.start:undefined).trim()||'Unbekannt',unknown:true});}}else notes.push('Keine Lebensmittel erkannt. Beispiel: „100 Gramm Reis, 3 Eier“.');return{items,notes,cleaned:clean(raw)}}
+ const consumed=[];
  for(let i=0;i<matches.length;i++){
-   const thisM=matches[i],next=matches[i+1];let piece=raw.slice(thisM.end,next?next.start:raw.length).replace(/^[\s,;:.!?-]+|[\s,;:.!?-]+$/g,'').trim();
-   const food=findFood(piece,foods);
-   if(!food){notes.push(`Nicht erkannt: „${piece||thisM.quantity}“`);items.push({foodId:'',quantity:thisM.quantity,unit:thisM.unit||'g',label:piece||'Unbekannt',unknown:true});continue}
-   let unit=thisM.unit||((food.unit==='piece')?'piece':food.baseUnit==='ml'?'ml':'g');
-   if(unit==='pack'&&food.unit!=='piece'){unit='g';notes.push(`Packungsgröße für „${food.name}“ unbekannt. Bitte Menge prüfen.`)}
-   const calc=foodCalc(food,thisM.quantity,unit);
-   items.push({foodId:food.id,quantity:thisM.quantity,unit,label:food.name,unknown:false,...calc});
+  const a=matches[i],p=matches[i-1],next=matches[i+1],before=text.slice(p?p.end:0,a.start),after=text.slice(a.end,next?next.start:text.length);
+  let opts=qtyList(before);let selected=opts.at(-1),origin='before';
+  // Recognize a stated total weight after a piece count, e.g. "2 Bananen, zusammen 150 g".
+  const overall=/\b(?:insgesamt|zusammen|das sind|entspricht|wiegen)\b/.test(after);
+  const afterQs=qtyList(after);if(overall&&afterQs.length){const g=afterQs.find(x=>x.unit==='g'||x.unit==='ml');if(g){selected=g;origin='after';}}
+  const f=a.food;let quantity=selected?.q||0;
+  let unit=selected?.unit||((f.unit==='piece')?'piece':f.baseUnit==='ml'?'ml':'g');
+  if(unit==='l')unit='ml',quantity*=1000;
+  if(unit==='kg')unit='g',quantity*=1000;
+  if(selected&&selected.unit===''&&f.unit!=='piece'){unit=f.baseUnit==='ml'?'ml':'g';notes.push(`Einheit für „${f.name}“ nicht ausdrücklich genannt – bitte prüfen.`)}
+  if(!selected){notes.push(`Menge für „${f.name}“ fehlt.`)}
+  if(origin==='after')notes.push(`Gewichtsangabe nach „${f.name}“ als Gesamtgewicht interpretiert.`);
+  if(selected&&origin==='before')consumed.push({start:(p?p.end:0)+selected.start,end:(p?p.end:0)+selected.end});
+  if(selected&&origin==='after'){consumed.push({start:a.end+selected.start,end:a.end+selected.end});const original=qtyList(before).at(-1);if(original)consumed.push({start:(p?p.end:0)+original.start,end:(p?p.end:0)+original.end});}
+  const calc=quantity?foodCalc(f,quantity,unit):null;
+  items.push({foodId:f.id,quantity,unit,label:f.name,spoken:text.slice(Math.max(0,a.start-24),Math.min(text.length,a.end+12)),sourceAlias:a.alias,unknown:false,confidence:'matched',...(calc||{})});
  }
- if(!matches.length){const one=findFood(raw,foods);if(one){notes.push('Menge fehlt – bitte ergänzen.');items.push({foodId:one.id,quantity:0,unit:one.unit==='piece'?'piece':one.baseUnit==='ml'?'ml':'g',label:one.name,unknown:false})}else notes.push('Keine Mengen erkannt. Beispiel: „100 g Reis, 3 Eier“.')}
- return {items,notes,cleaned:clean(raw)};
+ // Detect amount-bearing clauses with unknown food, but avoid packaging information.
+ const allq=qtyList(text);for(const q of allq){if(consumed.some(s=>q.start>=s.start-1&&q.end<=s.end+1))continue;if(matches.some(m=>q.start>=m.start&&q.end<=m.end))continue;
+ const following=text.slice(q.end,q.end+30);if(/^(?:\s*packung|\s*pack|\s*drin|\s*in der packung)/.test(following))continue;
+ // A preceding noun may contain a postposed quantity that was already intentionally used.
+ if(matches.some(m=>q.start>=m.end&&q.start<m.end+28&&/\b(?:insgesamt|zusammen|das sind|entspricht|wiegen)\b/.test(text.slice(m.end,q.start))))continue;
+ const next=matches.find(m=>m.start>q.end);if(next&&next.start-q.end<30)continue;
+ const rest=text.slice(q.end,Math.min(text.length,q.end+60)).split(/\b(?:und|dann|dazu|aus der|wo|mit)\b|[,;.]/)[0].trim();
+ if(!rest||/^(?:kalorien|kcal|protein|kohlenhydrate|fett|prozent|packung|pack|stueck drin|tagen|wochen)/.test(rest))continue;
+ notes.push(`Eventuell nicht erkannt: „${q.raw} ${rest}“`);items.push({foodId:'',quantity:q.q,unit:q.unit||'g',label:rest,unknown:true});
+ }
+ // No invisible guesses: unmatched names are shown for user confirmation, and unrecognized products remain unsaved.
+ return{items,notes,cleaned:clean(raw)};
 }
 window.ENFLAME_PARSER={parse,norm,clean,foodCalc,findFood};
 })();

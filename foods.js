@@ -19,7 +19,7 @@ window.ENFLAME_FOODS = [
  {id:'salmon',name:'Wildlachs',aliases:['wildlachs','lachsfilet','lachs'],kcal:120,p:20,c:0,f:4.5},
  {id:'chicken',name:'Hähnchenbrust',aliases:['hähnchenfilet','hähnchenbrust','hähnchen','haehnchen','hühnchen'],kcal:110,p:23,c:0,f:1.5},
  {id:'turkey',name:'Putenbrustaufschnitt',aliases:['putenbrustaufschnitt','putenbrust','putenaufschnitt'],kcal:110,p:23,c:0,f:1.7},
- {id:'corncakes',name:'Maiswaffeln',aliases:['maiswaffeln','maiswaffel'],kcal:385,p:7,c:79,f:2.2,unit:'piece',pieceWeight:8},
+ {id:'corncakes',name:'Maiswaffeln',aliases:['maiswaffeln','maiswaffel','maisdöpfchen','maisdoepfchen','maisdoepchen','maisdopfchen','mais waffeln'],kcal:385,p:7,c:79,f:2.2,unit:'piece',pieceWeight:8},
  {id:'ricecakes',name:'Reiswaffeln natur',aliases:['reiswaffeln','reiswaffel'],kcal:390,p:8,c:79,f:2.8,unit:'piece',pieceWeight:8},
  {id:'vitarice-cheese',name:'VitaRice Käse (Kaufland)',aliases:['vitarice käse','vitarice kaese','vitarice von kaufland geschmack käse','vitarice','vita rice'],kcal:428.6,p:7.15,c:74.7,f:11.0,unit:'piece',pieceWeight:30.8},
  {id:'vitarice-bbq',name:'VitaRice BBQ',aliases:['vitarice bbq','vita rice bbq'],kcal:428.6,p:7.15,c:74.7,f:11.0,unit:'piece',pieceWeight:30.8},
