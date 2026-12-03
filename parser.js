@@ -2,12 +2,12 @@
    Never invent nutrition values for unresolved text. */
 (function(){
 'use strict';
-const WORDNUM={ein:1,eine:1,einen:1,einem:1,einer:1,einmal:1,halb:.5,halbe:.5,halben:.5,halbes:.5,zwei:2,drei:3,vier:4,fuenf:5,funf:5,sechs:6,sieben:7,acht:8,neun:9,zehn:10,elf:11,zwoelf:12};
+const WORDNUM={ein:1,eine:1,einen:1,einem:1,einer:1,einmal:1,halb:.5,halbe:.5,halben:.5,halbes:.5,zwei:2,drei:3,vier:4,fuenf:5,funf:5,sechs:6,sieben:7,acht:8,neun:9,zehn:10,elf:11,zwoelf:12,zwanzig:20,dreissig:30,vierzig:40,fuenfzig:50,sechzig:60,siebzig:70,achtzig:80,neunzig:90,hundert:100,einhundert:100,zweihundert:200,dreihundert:300,vierhundert:400,fuenfhundert:500,sechshundert:600,siebenhundert:700,achthundert:800,neunhundert:900};
 function norm(x){return String(x||'').toLocaleLowerCase('de-DE').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ß/g,'ss').replace(/,(?![0-9])/g,' ').replace(/(?<![0-9]),/g,' ').replace(/\.(?![0-9])/g,' ').replace(/[^a-z0-9.,\s]/g,' ').replace(/\s+/g,' ').trim()}
-const filler=/\b(?:aehm|ae?hm+|ähm|hm+|aeh|quasi|sozusagen|halt|irgendwie|heute|morgen|frueh|ich|habe|hatte|gegessen|gehabt|nochmal|noch|dann|dazu|zusaetzlich|und|mit|zum|zur|dem|den|die|das|der|bitte|ca|circa|etwa|ungefaehr)\b/gi;
+const filler=/\b(?:aehm|ahm|ah|ae?hm+|ähm|hm+|aeh|quasi|sozusagen|halt|irgendwie|heute|morgen|frueh|ich|habe|hatte|gegessen|gehabt|nochmal|noch|dann|dazu|zusaetzlich|und|mit|zum|zur|dem|den|die|das|der|bitte|ca|circa|etwa|ungefaehr)\b/gi;
 function clean(x){return norm(x).replace(filler,' ').replace(/\s+/g,' ').trim()}
 function escapeRE(s){return s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}
-const quantityRE=/\b(\d+(?:[.,]\d+)?|ein(?:mal|e|en|em|er)?|halb(?:e|en|es)?|zwei|drei|vier|fuenf|funf|sechs|sieben|acht|neun|zehn|elf|zwoelf)\s*(kilogramm|kilo|kg|gramm|gr|g|milliliter|ml|liter|l|stueck|stk|portionen|portion|packungen|packung|riegel|scheiben|waffeln|kekse)?\b/g;
+const quantityRE=/\b(\d+(?:[.,]\d+)?|ein(?:mal|e|en|em|er)?|halb(?:e|en|es)?|zwei|drei|vier|fuenf|funf|sechs|sieben|acht|neun|zehn|elf|zwoelf|zwanzig|dreissig|vierzig|fuenfzig|sechzig|siebzig|achtzig|neunzig|hundert|einhundert|zweihundert|dreihundert|vierhundert|fuenfhundert|sechshundert|siebenhundert|achthundert|neunhundert)\s*(kilogramm|kilo|kg|gramm|gr|g|milliliter|ml|liter|l|stueck|stk|portionen|portion|packungen|packung|riegel|scheiben|waffeln|kekse)?\b/g;
 function qtyList(s){const out=[];quantityRE.lastIndex=0;let m;while((m=quantityRE.exec(s))){let q=WORDNUM[m[1]]??Number(m[1].replace(',','.'));if(!Number.isFinite(q)||q<=0)continue;const t=m[2]||'';const unit=/^(kg|kilo)/.test(t)?'kg':/^(milliliter|ml)/.test(t)?'ml':/^(liter|l)$/.test(t)?'l':/^(gramm|gr|g)$/.test(t)?'g':/^(stueck|stk|portion|pack|riegel|scheiben|waffeln|kekse)/.test(t)?'piece':'';out.push({q,unit,start:m.index,end:quantityRE.lastIndex,raw:m[0]});}return out}
 function foodCalc(food,quantity,unit){if(!food||!Number.isFinite(Number(quantity))||quantity<=0)return null;let grams=+quantity;
  if(unit==='kg'||unit==='l')grams*=1000;
@@ -19,7 +19,41 @@ function aliasList(foods){let out=[];for(let i=0;i<foods.length;i++){const f=foo
 function identify(text,foods){const all=[];const aliases=aliasList(foods);for(const a of aliases){const regex=new RegExp('(?:^|\\s)('+escapeRE(a.alias)+')(?=$|\\s)','g');let m;while((m=regex.exec(text))){const start=m.index+(m[0].length-m[1].length);all.push({...a,start,end:start+m[1].length,score:a.alias.length});}
  }all.sort((a,b)=>a.start-b.start||b.score-a.score||a.index-b.index);const picked=[];for(const a of all){if(picked.some(p=>a.start<p.end&&a.end>p.start))continue;picked.push(a)}return picked.sort((a,b)=>a.start-b.start)}
 function findFood(segment,foods){const s=norm(segment);let best=identify(s,foods);return best.length?best.sort((a,b)=>b.alias.length-a.alias.length)[0].food:null}
-function parse(input,foods){const raw=String(input||'').trim();if(!raw)return{items:[],notes:[],cleaned:''};const text=norm(raw), matches=identify(text,foods),notes=[],items=[];
+
+// Correct a spoken replacement before amounts are paired to foods.
+// Example: "100 Gramm Skyr, äh 300 Gramm Skyr" -> "300 Gramm Skyr".
+// Without a correction cue, repeat foods remain TWO separate entries.
+const CORRECTION=/(?:^|\s)(?:ahm|aehm|ehm|ah|hm|nein|nee|sorry|korrektur|ich meine|ich meinte|doch|statt|nur|es waren|lieber|ach|ups|falsch|entschuldigung)(?=\s|$)/;
+function repairCorrections(input,foods){
+ let text=input,notes=[];
+ for(let pass=0;pass<6;pass++){
+  const matches=identify(text,foods);let changed=false;
+  for(let i=0;i<matches.length-1;i++){
+   const a=matches[i],b=matches[i+1];
+   if(a.food.id!==b.food.id)continue;
+   const left=matches[i-1]?.end||0;
+   const before=text.slice(left,a.start),between=text.slice(a.end,b.start);
+   const previous=qtyList(before).at(-1),replacement=qtyList(between).at(-1);
+   if(!previous||!replacement||!CORRECTION.test(between.slice(0,replacement.start)))continue;
+   const newStart=a.end+replacement.start;
+   // Reuse the latter amount and same food, not the amount already corrected.
+   text=(text.slice(0,left+previous.start)+' '+text.slice(newStart)).replace(/\s+/g,' ').trim();
+   notes.push('Gesprochene Mengenkorrektur übernommen; nur die zuletzt genannte Menge zählt.');
+   changed=true;break;
+  }
+  if(!changed)break;
+ }
+ return{text,notes};
+}
+function identifyBrandReview(text,match,next){
+ const after=text.slice(match.end,next?next.start:Math.min(text.length,match.end+60));
+ const found=after.match(/\bvon\s+(dm|netto|lidl|aldi|kaufland|rewe|edeka|penny|rossmann)\b/);
+ if(!found)return'';
+ const brand=found[1], product=norm([match.food.name,...(match.food.aliases||[])].join(' '));
+ if(product.includes(brand))return'';
+ return `Marke ${brand.toUpperCase()} genannt, aber für dieses Produkt sind keine verifizierten Markenwerte hinterlegt. Allgemeiner Katalogwert – bitte Packung prüfen.`;
+}
+function parse(input,foods){const raw=String(input||'').trim();if(!raw)return{items:[],notes:[],cleaned:''};const fix=repairCorrections(norm(raw),foods),text=fix.text,matches=identify(text,foods),notes=[...fix.notes],items=[];
  if(!matches.length){const q=qtyList(text);if(q.length){notes.push('Keine passenden Lebensmittel gefunden. Bitte manuell auswählen.');for(let i=0;i<q.length;i++){const next=q[i+1];items.push({foodId:'',quantity:q[i].q,unit:q[i].unit||'g',label:text.slice(q[i].end,next?next.start:undefined).trim()||'Unbekannt',unknown:true});}}else notes.push('Keine Lebensmittel erkannt. Beispiel: „100 Gramm Reis, 3 Eier“.');return{items,notes,cleaned:clean(raw)}}
  const consumed=[];
  for(let i=0;i<matches.length;i++){
@@ -37,8 +71,9 @@ function parse(input,foods){const raw=String(input||'').trim();if(!raw)return{it
   if(origin==='after')notes.push(`Gewichtsangabe nach „${f.name}“ als Gesamtgewicht interpretiert.`);
   if(selected&&origin==='before')consumed.push({start:(p?p.end:0)+selected.start,end:(p?p.end:0)+selected.end});
   if(selected&&origin==='after'){consumed.push({start:a.end+selected.start,end:a.end+selected.end});const original=qtyList(before).at(-1);if(original)consumed.push({start:(p?p.end:0)+original.start,end:(p?p.end:0)+original.end});}
+  const review=identifyBrandReview(text,a,next);if(review)notes.push(review);
   const calc=quantity?foodCalc(f,quantity,unit):null;
-  items.push({foodId:f.id,quantity,unit,label:f.name,spoken:text.slice(Math.max(0,a.start-24),Math.min(text.length,a.end+12)),sourceAlias:a.alias,unknown:false,confidence:'matched',...(calc||{})});
+  items.push({foodId:f.id,quantity,unit,label:f.name,spoken:text.slice(Math.max(0,a.start-24),Math.min(text.length,a.end+12)),sourceAlias:a.alias,unknown:false,confidence:review?'brand-unverified':'matched',review,...(calc||{})});
  }
  // Detect amount-bearing clauses with unknown food, but avoid packaging information.
  const allq=qtyList(text);for(const q of allq){if(consumed.some(s=>q.start>=s.start-1&&q.end<=s.end+1))continue;if(matches.some(m=>q.start>=m.start&&q.end<=m.end))continue;

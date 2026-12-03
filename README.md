@@ -1,54 +1,48 @@
-# ENFLAME Nutrition – Smart Tracking V2
+# ENFLAME Nutrition – Update V2.1
 
-Kostenlose iPhone-Web-App mit dem freigegebenen hellen ENFLAME-Cyan/Türkis-Design. **Keine Cloud-KI, keine kostenpflichtige API und kein eigenes Backend.** Funktioniert auch auf Windows im Browser.
+Kostenlose persönliche iPhone-Web-App (PWA), ohne kostenpflichtige KI-API. Übernahme vorhandener V1-/V2-Daten über den unveränderten Speicher- und Exportstandard.
 
-## Was ist neu?
+## Verbesserungen
 
-- **Verbesserte Diktier-/Texterkennung** über einen lokalen, regelbasierten Parser: Satzzeichen, Wortzahlen („drei Eier“, „fünf Milliliter“), Rohgewicht, Stückzahlen, Füllwörter und Mengen ohne Kommas werden besser verarbeitet.
-- **127 Katalogeinträge** eingebaut: Standardlebensmittel plus frühere ENFLAME-Lebensmittel-JSON und weitere häufige Produkte (z. B. Farfalle, Pesto Rosso, Möller's Omega-3, Linsenwaffeln, Bürger-Maultaschen, Laugen-Brioche, Plätzchen).
-- **Verpackungserkennung verbessert:** „1 Laugen-Brioche aus 402-g-Packung, 6 Stück drin“ erfasst nur das einzelne Brötchen; 402 g sind kein Verzehr.
-- **Korrektur vor dem Speichern:** Produktbegriff suchen und ändern, Gramm/ml/Stück anpassen, unbekannte Lebensmittel selbst zuordnen oder entfernen. Keine automatische Speicherung unbekannter Produkte.
-- **Persönliche Standards:** Wenn du eine falsche Produktzuordnung änderst, merkt sich ENFLAME den Begriff. Du kannst diese unter Profil wieder löschen.
-- **Optionale Online-Suche** via [Open Food Facts](https://world.openfoodfacts.org/) für fehlende Markenprodukte. Suche wird **nur** auf ausdrücklichen Klick online gesendet. Die Daten sind von der Community und müssen anhand der Verpackung geprüft werden. Die Suchfunktion benötigt Internet und kann durch Verfügbarkeit, Nutzungslimits oder Browserbeschränkungen ausfallen.
-- **Offline nach dem Laden:** Dashboard und lokale Lebensmittel bleiben auch ohne Internet nutzbar; die optionale Open-Food-Facts-Suche nicht.
-- **Darstellungsfehler behoben:** Navigation zeigt wieder die richtigen Symbole.
+- Keine störenden Hinweise unter dem Kalorienring und keine langen KI-/Diktat-Erklärungen auf der Eingabeseite.
+- Trainingstag ist bei einem neuen, noch nicht zugeordneten Tag standardmäßig ausgewählt. Ruhetag jederzeit über die Tagesanzeige umstellen. Historische Zuordnungen bleiben unverändert.
+- Vier fest eingebettete, saubere SVG-Navigationssymbole für Heute, Erfassen, Verlauf, Profil; keine vom JavaScript abhängigen Ersatz-Info-Symbole.
+- Erkennung von Selbstkorrekturen: „100 Gramm Skyr, äh 300 Gramm Skyr“ erfasst nur 300 Gramm. „100 Gramm Skyr und nochmal 300 Gramm Skyr“ bleibt als zwei Mengen bestehen.
+- Einfache ausgeschriebene Zahlen wie „dreihundert Gramm“, „hundert Gramm“, „drei Milliliter“ werden unterstützt.
+- Wenn ein generisches Lebensmittel mit einer nicht bestätigten Marke genannt wird, z. B. „ein Laugenbrötchen von DM“, zeigt die App einen klaren Warnhinweis zu den Produktdaten; sie behauptet nicht, exakte DM-Werte zu kennen.
+- Keine stillschweigende Speicherung unbekannter Produkte: Vorschau, Korrektur, eigenes Produkt, kostenlose optionale Suche über Open Food Facts.
+- Angepasste Cache-Version und Dateiversionen, damit neu hochgeladene App-Dateien zuverlässiger geladen werden.
 
-## Grenze – keine ChatGPT-Intelligenz
+## Sicherheit und Genauigkeit
 
-Der Parser ist **keine generative KI**. Er versteht viele typische, konkret getrackte Mahlzeitensätze und korrigiert einige Diktierfehler, führt aber **keine offene Unterhaltung auf ChatGPT-Niveau**. Sätze wie „das Gleiche wie gestern, aber 50 g Reis mehr“ oder sehr unklare Speisen brauchen weiterhin eine manuelle Korrektur. Ein vergleichbar freier Sprachassistent wäre mit einem leistungsfähigen lokal laufenden Modell oder einer gehosteten KI möglich, für iPhone/PWA jedoch nicht zuverlässig gratis ohne technische Kompromisse. Wir stellen diese Einschränkung nicht als gelöst dar.
+Eine Offline-PWA ohne KI-Service ist **kein ChatGPT-Ersatz** und kann nicht alle beliebigen Formulierungen verstehen. Überprüfe jede erkannte Mahlzeit vor dem Speichern. Der Katalog enthält auch **geschätzte Standardwerte**, die bei Markenprodukten von der Verpackung abweichen können. Lege für wiederkehrende Produkte unter Profil eigene Nährwerte von der Verpackung an.
 
-## Sicheres Update von deiner V1 auf V2
+Die optionale Open-Food-Facts-Suche liefert Communitydaten; diese sind nicht garantiert richtig. Die Suche erfordert Internet und funktioniert nicht immer. Diktieren erfolgt über die **iPhone-Tastatur**, nicht über einen eigenen Sprachdienst.
 
-**Bitte unbedingt vor dem Update auf deinem iPhone:**
+## Auf dein bestehendes GitHub-Repository hochladen
 
-1. Deine vorhandene ENFLAME-App öffnen.
-2. **Profil → Daten exportieren** → die JSON-Datei **privat in Dateien/iCloud** speichern.
-3. Auf Windows die neue ZIP-Datei entpacken.
-4. Auf GitHub dein bestehendes Repository **`enflame`** öffnen. **Alle Dateien und den `icons`-Ordner aus der ZIP** in das Hauptverzeichnis hochladen und **bestehende Dateien ersetzen**. `catalog-extra.js` ist neu und muss mit hochgeladen werden.
-5. GitHub Pages bleibt auf **main / (root)**. Die Adresse bleibt `https://n2coachings-gif.github.io/enflame/`.
-6. Die installierte App auf dem iPhone schließen und neu öffnen; bei einer alten Ansicht Website in Safari aktualisieren, anschließend PWA neu öffnen. Der Service-Worker-Cache wurde auf V2 angehoben.
-7. **Profil prüfen:** Bestehende Mahlzeiten und Gewichte sollten noch vorhanden sein. **Nur falls sie fehlen**, das zuvor gesicherte JSON über **Profil → JSON importieren** einspielen. Import kann vorhandene Tage zusammenführen; vorher Datenbestand prüfen, um Doppelzählung zu vermeiden.
+1. **Vor jedem Update:** Öffne die installierte App auf dem iPhone und nutze **Profil → Daten exportieren**. Speichere das JSON privat in Dateien/iCloud; keinesfalls ins öffentliche GitHub-Repository hochladen.
+2. ZIP auf Windows entpacken. **Alle Dateien und den Ordner `icons/`**, aber nicht die private JSON-Datei, in das Repository hochladen, das deine Seite `https://n2coachings-gif.github.io/emflame/` veröffentlicht. Die bereits vorhandenen Dateien überschreiben.
+3. GitHub Pages weiter auf `main` und `/(root)` belassen. Die Adresse bleibt identisch.
+4. Auf dem iPhone die veröffentlichte Website in Safari aktualisieren, anschließend die Home-Bildschirm-App schließen und neu öffnen. Bei altem Layout ggf. nochmal aktualisieren. **Nicht Browser-/Website-Daten löschen**, sonst können die lokal gespeicherten Trackingdaten verloren gehen.
+5. Prüfe, dass alle bisherigen Mahlzeiten und Gewichte noch vorhanden sind. Nur bei fehlenden Daten ein vorheriges privates Backup importieren; Doppelzählungen beachten.
+
+`index.html` muss im Stammverzeichnis des Repositories liegen, nicht in einem zusätzlichen `ENFLAME_Nutrition_V2_1`-Unterordner. Es ist kein Build-Schritt nötig.
+
+## Prüfung
+
+`node test-parser.cjs` führt 20 Testfälle mit tatsächlichen Diktierbeispielen und Grenzfällen aus. `node --check app.js && node --check parser.js` prüft die Syntax. Der Quellcode wurde geprüft; ein vollständiger Test auf deinem iPhone wird dadurch nicht ersetzt.
+
+## Dateien
+
+- `index.html` Oberfläche, feste Navigations-Icons und versionsspezifische Ressourcen-URLs
+- `styles.css` unveränderte ENFLAME-CI
+- `app.js` Live-Dashboard, Eingabevorschau, manuelle Korrektur, Speicherung und Verlauf
+- `parser.js` Text-/Mengenparser einschließlich Mengenkorrekturen und Markenprüfung
+- `foods.js`, `catalog-extra.js` interner Katalog
+- `sw.js`, `manifest.webmanifest`, `icons/` PWA/Offline-Funktionen
+- `test-parser.cjs` automatische Parser-Regressionstests
 
 ### Datenschutz
 
-- **Nur die Projektdateien** sind für das öffentliche GitHub-Repository bestimmt.
-- **NIEMALS dein JSON mit Gewichten/Mahlzeiten, Passwörter oder API-Schlüssel** auf GitHub hochladen.
-- Der lokale Speicher liegt im Browser-/PWA-Speicher des Geräts; keine automatische Synchronisierung mit Google Sheets, iPhone/Windows oder ChatGPT.
-- Regelmäßig unter Profil → Daten exportieren ein privates Backup erstellen. Wer den Browser-/Website-Speicher löscht, kann lokale Daten verlieren.
-- Bei der optionalen Online-Produktsuche wird nur der Suchbegriff zu Open Food Facts gesendet. Open Food Facts wird in der App als Datenquelle genannt; es gelten die Bedingungen/ODbL-Lizenz dieses Projekts.
-
-## Installation ohne App Store
-
-1. GitHub Pages gemäß obiger Anleitung aktivieren bzw. beibehalten.
-2. `https://n2coachings-gif.github.io/enflame/` in **Safari** auf dem iPhone öffnen.
-3. Teilen → **Zum Home-Bildschirm** → Hinzufügen.
-4. Auf dem iPhone beim Eingabefeld die **Tastaturdiktierfunktion** verwenden (Mikrofon der iOS-Tastatur), nicht ein zusätzliches App-Mikrofon.
-
-## Technische Hinweise
-
-- Reines HTML, CSS und JavaScript, keine Build-Tools, kein Login, keine OpenAI-API.
-- V2 verwendet **denselben localStorage-Schlüssel** `enflame_personal_v1` und das kompatible Importformat `enflame-nutrition` Version 1, damit vorhandene Daten erhalten bleiben.
-- Persönliche Standardbegriffe liegen zusätzlich unter `learnedAliases` im JSON; alte Backups ohne dieses Feld bleiben importierbar.
-- Katalog: `foods.js` (Basis), `catalog-extra.js` (Erweiterung), `parser.js` (Sprach-/Mengen-Erkennung), `app.js` (UI/Daten).
-- Numerische Angaben sind bei vielen Produkten **Schätzwerte**. Entscheidend sind die Angaben von Verpackung/Hersteller und das tatsächliche Gewicht. Offline-Datenbank ist keine amtliche Vollständigkeitsgarantie.
-- `test-parser.cjs`: `node test-parser.cjs` startet 14 Regressionstests anhand realer gesprochener Mahlzeiten. Getestet außerdem in Chromium: Auswertung → Prüfansicht → Speichern → Live-Dashboard und Suchfilter.
+Die App speichert Daten unter dem vorhandenen localStorage-Schlüssel `enflame_personal_v1` im Browser des jeweiligen Geräts. Sie synchronisiert nicht automatisch mit ChatGPT, Google Sheets oder einem anderen Gerät. Erstelle regelmäßig private JSON-Backups.

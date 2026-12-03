@@ -20,3 +20,14 @@ check('Decimal quantity','30,8 g VitaRice Käse',[['vitarice-cheese',30.8,'g']])
 check('Missing quantity requires review','Skyr', [['skyr',0,'g']]);
 check('Three ml oil','drei Milliliter Olivenöl',[['oliveoil',3,'ml']]);
 console.log('All 14 ENFLAME parser tests passed.');
+check('Self-correction same food','100 Gramm Skyr, äh 300 Gramm Skyr, 100 Gramm Haferflocken und drei Milliliter Omega-3-Öl', [['skyr',300,'g'],['oats',100,'g'],['custom-moellers-omega3-oel',3,'ml']]);
+check('Self-correction nein','60 Gramm Skyr nein 200 Gramm Skyr', [['skyr',200,'g']]);
+check('Separate servings','100 Gramm Skyr und nochmal 300 Gramm Skyr', [['skyr',100,'g'],['skyr',300,'g']]);
+check('One branded generic roll','ein Laugenbrötchen von DM', [['custom-pretzel-roll',1,'piece']]);
+const spoken=parse('100 Gramm Skyr, äh 300 Gramm Skyr, 100 Gramm Haferflocken und drei Milliliter Omega-3-Öl',foods);assert.equal(spoken.items.filter(x=>x.foodId==='skyr').length,1,'Must replace prior Skyr, not double count');
+const genuinelySeparate=parse('100 Gramm Skyr und nochmal 300 Gramm Skyr',foods);assert.equal(genuinelySeparate.items.filter(x=>x.foodId==='skyr').length,2,'Separate servings must remain separate');
+const branded=parse('ein Laugenbrötchen von DM',foods);assert(branded.items.some(x=>x.review?.includes('DM')),'Unverified brand should have visible review');
+console.log('All 18 ENFLAME parser tests passed.');
+check('Spoken hundreds','dreihundert Gramm Skyr und hundert Gramm Haferflocken', [['skyr',300,'g'],['oats',100,'g']]);
+check('Mixed spoken quantities','zweihundert Gramm Reis und drei Eier mit fuenf Milliliter Omega 3 Öl', [['rice-dry',200,'g'],['egg',3,'piece'],['custom-moellers-omega3-oel',5,'ml']]);
+console.log('All 20 ENFLAME parser tests passed.');
