@@ -11,3 +11,16 @@
 
 /* V3: fast keyboard searchable food selector */
 .food-picker{position:relative;margin-top:10px}.food-picker .input-label{margin-bottom:3px}.food-picker .food-search{font-size:15px!important;padding:11px 12px!important;margin-top:0!important}.food-result-container{position:relative;margin-top:5px;max-height:270px;overflow-y:auto;border-radius:12px;border:1px solid #cce8ed;background:#fff;box-shadow:0 6px 20px #103e4810;z-index:2}.food-result-container[hidden]{display:none!important}.food-suggestion{width:100%;text-align:left;display:flex;align-items:center;justify-content:space-between;gap:8px;border:0;border-bottom:1px solid #e8f1f3;background:#fff;padding:11px 12px;color:#213e48;min-height:44px}.food-suggestion:last-child{border-bottom:0}.food-suggestion:active,.food-suggestion:focus-visible{background:#e8f8fb}.food-suggestion-name{font-size:12px;font-weight:720;flex:1}.food-suggestion small{font-size:10px;color:#7a99a4;text-align:right}.food-no-results{font-size:12px;padding:12px;color:#718e9a}.parse-item-grid-search{grid-template-columns:minmax(0,1fr) 75px 70px}.chosen-product{display:flex;align-items:center;min-height:39px;font-size:11px;font-weight:720;color:#078fa3;padding:6px;overflow-wrap:anywhere;border-radius:9px;background:#effafb}.parse-item-grid-search .field{font-size:13px!important}
+
+/* ENFLAME V3.2: stable iPhone navigation and concise profile copy */
+.version-number{display:inline-block;font-size:9px;letter-spacing:0;font-weight:800;color:#0b9eb1;margin-left:7px;vertical-align:baseline}
+.edition-footer{text-align:center;margin:15px 0 4px}
+@media (max-width:800px){
+ html,body{height:100%;overflow:hidden}
+ .app-shell{height:100dvh;min-height:0;overflow:hidden}
+ .app-phone{height:100dvh;min-height:0;overflow:hidden}
+ .top-header{flex:0 0 auto}
+ .view{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+ .bottom-nav{position:relative;bottom:auto;z-index:20;flex:0 0 auto;height:calc(65px + env(safe-area-inset-bottom,0px));box-shadow:0 -4px 18px rgba(20,62,81,.06)}
+ .nav-btn{min-height:44px}
+}

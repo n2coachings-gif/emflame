@@ -1,4 +1,4 @@
-# ENFLAME Nutrition – V3.1 (kostenlose Personal Edition)
+# ENFLAME Nutrition – V3.2 (kostenlose Personal Edition)
 
 ENFLAME bleibt eine kostenlose statische Progressive Web App mit lokaler Speicherung auf deinem iPhone. Es gibt keine kostenpflichtige KI-API und keine eigene Mikrofonerkennung: du sprichst über **das Mikrofon der iPhone-Tastatur** in das Textfeld.
 
@@ -17,7 +17,7 @@ ENFLAME bleibt eine kostenlose statische Progressive Web App mit lokaler Speiche
 1. **Vor dem Update** auf dem iPhone in **Profil → Daten exportieren** ein privates ENFLAME-JSON-Backup herunterladen.
 2. ZIP entpacken und den gesamten Inhalt in das bestehende GitHub-Repository **`emflame`** im `main`-Branch (oberste Ebene) hochladen. Gleichnamige Dateien überschreiben.
 3. GitHub Pages nutzt weiterhin `https://n2coachings-gif.github.io/emflame/`. Die privaten JSON-Daten **nicht** ins öffentliche Repository hochladen.
-4. Safari / Home-Bildschirm-App neu öffnen. Der Service Worker benutzt V3.1-Caches. Keine Website-Daten löschen.
+4. Safari / Home-Bildschirm-App neu öffnen. Der Service Worker benutzt V3.2-Caches. Keine Website-Daten löschen.
 5. In **Erfassen** ein Testdiktat sprechen, dann wie gewohnt „Auswerten“ drücken, prüfen und speichern.
 
 ## Qualitätsgrenzen
@@ -34,8 +34,18 @@ node test-v3.cjs
 node --check app.js && node --check parser.js
 ```
 
-## Neu in V3.1: Lebensmittel manuell suchen
+## Neu in V3.2: Lebensmittel manuell suchen
 
 Beim manuellen Hinzufügen oder Bearbeiten von Lebensmitteln gibt es jetzt ein Suchfeld statt einer langen Dropdown-Liste. Schon ab dem ersten Zeichen erscheinen maximal acht passende Treffer, einschließlich Alternativnamen; häufig verwendete Produkte werden innerhalb vergleichbar guter Treffer höher eingeordnet. Du wählst das Produkt per Fingertipp aus. Danach berechnet ENFLAME die Makros für die eingetragene Menge. Kein passendes Produkt? Unter Profil kannst du eigene Produkte mit Verpackungsnährwerten anlegen.
 
 Die Änderung betrifft nur die Benutzeroberfläche und verändert keine bestehenden Trackingdaten.
+
+
+## Version 3.2 – Oberfläche und Navigation
+
+- Profil: nur die gewünschten Funktionsbereiche und der Footer `ENFLAME Nutrition Personal Edition`; überflüssige Hinweise zu Google-Sheets-Import, lokaler Speicherung und KI-Gebühren aus der Oberfläche entfernt. Datenexport/Import und CSV-Funktionen bleiben erhalten.
+- Im Header neben `NUTRITION` erscheint dezent `v3.2`.
+- Die vier Haupttabs `Heute`, `Erfassen`, `Verlauf`, `Profil` sind auf dem iPhone dauerhaft am unteren Bildschirmrand sichtbar; die Inhaltsfläche scrollt unabhängig.
+- Horizontaler Swipe wechselt zu benachbarten Haupttabs. Vertikales Scrollen sowie Tippen/Schreiben in Formularfeldern bleiben unverändert. Links/Rechts-Swipe auf dem ersten/letzten Tab hat keine Wirkung.
+- Gleicher localStorage-Datenschlüssel `enflame_personal_v1`, damit vorhandene lokale Daten beim Dateiaustausch erhalten bleiben. **Vor dem Update trotzdem in Profil → Daten exportieren eine private Sicherung erstellen.**
+- Service-Worker-Cache und Script-Version auf 3.2.0 erhöht. Auf iPhones kann nach GitHub Pages Deployment ein einmaliges Neuladen erforderlich sein.
