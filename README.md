@@ -1,51 +1,58 @@
-# ENFLAME Nutrition – V3.2 (kostenlose Personal Edition)
+# ENFLAME Nutrition – V3.3 (Personal Edition)
 
-ENFLAME bleibt eine kostenlose statische Progressive Web App mit lokaler Speicherung auf deinem iPhone. Es gibt keine kostenpflichtige KI-API und keine eigene Mikrofonerkennung: du sprichst über **das Mikrofon der iPhone-Tastatur** in das Textfeld.
+Kostenlose statische iPhone-Web-App / PWA, ohne kostenpflichtige KI-API. iPhone-Diktat über die **Apple-Tastatur**. Lebensmitteldaten und Mahlzeiten werden weiterhin lokal gespeichert, unter demselben `localStorage`-Schlüssel `enflame_personal_v1` wie bisher.
 
-## Neu in V3
+## Neu in V3.3
 
-- **Gesprochene Korrekturen innerhalb eines Diktats**, z. B. „300 Gramm Bier – nein, das waren 300 Gramm Skyr, nicht Bier“ → nur 300 g Skyr.
-- **Nachträgliche Korrektur per neuer Eingabe**, auch nach dem Speichern: „Nein, ich meinte 300 Gramm Skyr statt Bier“. V3 erstellt dann eine Änderungsvorschau für die letzte Mahlzeit des geöffneten Datums. Erst nach Bestätigung wird die ursprüngliche Mahlzeit ersetzt, **nicht addiert**.
-- Bei unklaren Korrekturen zwingt ENFLAME zur manuellen Auswahl der zu ersetzenden Zeile.
-- **Lernendes Wörterbuch:** Korrigierte Begriffe können nach ausdrücklicher Bestätigung als persönliche Alias-Zuordnung gespeichert werden. Im Profil lassen sie sich jederzeit löschen; sie werden auch im lokalen JSON-Backup gesichert.
-- **Qualitätssicherung:** Unbekannte Lebensmittel werden nicht automatisch gespeichert. Geschätzte und unbestätigte Markenwerte werden gekennzeichnet und vor dem Speichern gesondert bestätigt.
-- **Google Sheets**: Export der Gewichte und Tages-Nährwerte als CSV über Profil. Die CSVs lassen sich manuell in Google Sheets importieren. **Keine automatische Cloud-Synchronisierung!** Die ChatGPT-Google-Drive-Verbindung steht nicht automatisch der öffentlichen Webseite zur Verfügung.
-- Die vorhandenen Tage, Mahlzeiten, Gewichte, Profile, bisherigen JSON-Dateien und die Bedienoberfläche bleiben erhalten. Weiterhin wird der Daten-Schlüssel `enflame_personal_v1` verwendet.
+1. **Stabilere iPhone-Bedienung:** Eingabefelder und Suchfelder auf mindestens 16 px gesetzt, um iOS-Fokus-Zoom zu vermeiden. Größere Touch-Flächen und `touch-action: manipulation` vermindern unbeabsichtigtes Doppeltipp-Zoomen. Ein expliziter Viewport verhindert skalierbare Browseransicht, soweit von Safari respektiert. Dies schränkt den gewohnten Vergrößerungsmechanismus für manche Nutzer ein; bei Bedarf diese Option im `index.html` wieder aktivieren.
+2. **Verlässlichere Buttons:** Handytaugliche Tippflächen, bessere Scrollbereiche und Anpassung an `visualViewport`, damit die feste untere Navigation auch bei geöffneter Tastatur erreichbarer bleibt.
+3. **Zahlen aus iPhone-Diktat:** Neben Ziffern werden nun zusammengesetzte deutsche Zahlwörter erkannt, z. B. „hundertfünfzig Gramm“, „zweihundertfünfzig Gramm“ und „fünfundzwanzig Gramm“. Tausendertrennpunkte wie „1.000 Gramm“ werden als Tausend interpretiert. Selbstkorrekturen wie „100 Gramm Skyr, äh 300 Gramm Skyr“ bleiben erhalten.
+4. **„Aus ChatGPT übernehmen“ im Tab Erfassen:** Klappbereich unter dem gewöhnlichen Eingabefeld. Hier kann eine von ChatGPT ausgewertete Mahlzeit als JSON eingefügt und in einer **Prüfansicht** übernommen werden. Optionale Schaltfläche „Aus Zwischenablage einfügen“ (wenn Browser den Clipboard-Zugriff erlaubt). Danach müssen die Lebensmittel bestätigt werden. Erst dann werden die Nährwerte addiert.
+5. **Sichere Prüfung:** Ungültige Formate und unplausible Makros werden abgefangen. Importierte Nährwerte sind gekennzeichnet und erfordern vor dem Speichern eine Bestätigung. Gleiche bestätigte ChatGPT-Produktwerte werden beim wiederholten Import nicht als neue Dublette angelegt.
+6. **Version:** Im Header `v3.3`, Cache und Skriptdateien auf `3.3.0` angehoben.
 
-## Aktualisieren
+## So überträgst du eine Mahlzeit aus diesem Chat
 
-1. **Vor dem Update** auf dem iPhone in **Profil → Daten exportieren** ein privates ENFLAME-JSON-Backup herunterladen.
-2. ZIP entpacken und den gesamten Inhalt in das bestehende GitHub-Repository **`emflame`** im `main`-Branch (oberste Ebene) hochladen. Gleichnamige Dateien überschreiben.
-3. GitHub Pages nutzt weiterhin `https://n2coachings-gif.github.io/emflame/`. Die privaten JSON-Daten **nicht** ins öffentliche Repository hochladen.
-4. Safari / Home-Bildschirm-App neu öffnen. Der Service Worker benutzt V3.2-Caches. Keine Website-Daten löschen.
-5. In **Erfassen** ein Testdiktat sprechen, dann wie gewohnt „Auswerten“ drücken, prüfen und speichern.
+1. Diktiere die Mahlzeit hier in ChatGPT.
+2. Bitte ausdrücklich: **„Erstelle mir eine ENFLAME-JSON für diese Mahlzeit. Verwende das Schema `enflame-meal-v1` mit Datum, Titel und pro Lebensmittel Menge in g oder ml, kcal, protein, carbs, fat. Nur tatsächlich gegessenes erfassen, nicht schätzen ohne Kennzeichnung.“**
+3. Kopiere die vollständige JSON-Antwort.
+4. Öffne ENFLAME auf dem iPhone → **Erfassen → Aus ChatGPT übernehmen**.
+5. Tippe auf **Aus Zwischenablage einfügen** (oder füge manuell ein), dann **Mahlzeit prüfen**.
+6. Prüfe jedes Produkt und bestätige **Speichern**. Danach erscheinen die Kalorien und Makros im Dashboard.
+
+Beispiel für das Format (nur Beispiel, nicht automatisch eintragen):
+
+```json
+{
+  "schema": "enflame-meal-v1",
+  "date": "2026-12-04",
+  "title": "Frühstück",
+  "items": [
+    {"name":"Skyr natur", "quantity":300, "unit":"g", "kcal":190, "protein":33, "carbs":12, "fat":0.6},
+    {"name":"Haferflocken", "quantity":100, "unit":"g", "kcal":373, "protein":13.5, "carbs":58.7, "fat":7}
+  ]
+}
+```
+
+**Hinweis:** Diese Übertragung ist keine automatische ChatGPT-Kontosynchronisierung. Die ENFLAME-App kann nicht direkt auf deinen privaten Chatverlauf zugreifen. Wir verwenden bewusst die Zwischenablage statt einer kostenpflichtigen API. Die App sendet den Import nicht an ChatGPT.
+
+## Update über GitHub
+
+1. **Unbedingt zuerst** in der bisherigen App unter **Profil → Daten exportieren** ein privates JSON-Backup sichern.
+2. Alle Dateien aus dieser ZIP in dein bestehendes Repository **`emflame`** in den Root des `main`-Branches hochladen und gleichnamige Dateien überschreiben.
+3. GitHub Pages bleibt unter `https://n2coachings-gif.github.io/emflame/` erreichbar.
+4. iPhone-App schließen und neu öffnen. Oben auf die kleine Versionsanzeige **v3.3** achten. Falls noch v3.2 sichtbar ist: in Safari die Seite neu laden, aber **Website-Daten nicht löschen**.
+5. Die private Daten-Backup-JSON nicht auf GitHub hochladen.
 
 ## Qualitätsgrenzen
 
-Dies ist eine deterministische, lokal ausgeführte Erkennung **ohne ChatGPT-Modell**. Die Erkennung ist durch Tests verbessert, aber freie Sprache lässt sich nicht fehlerfrei garantieren. Insbesondere unbekannte Produkte, homophone Transkriptionsfehler und subjektive Mengen wie „eine Handvoll“ brauchen Bestätigung. Produktdaten aus Open Food Facts sind Community-Daten, keine Garantie. Der Rohzustand von Reis und Nudeln ist standardmäßig entsprechend dem persönlichen Katalog angelegt; explizit „gekocht“ wechselt auf den passenden Datensatz.
+- Kein kostenloser regelbasierter Parser kann garantiert jede frei formulierte Eingabe perfekt verstehen. Mengen, Produktnamen, Roh-/Kochgewicht und Nährwertquelle müssen bei Unsicherheit geprüft werden.
+- Herstellerangaben sind nur dann exakt, wenn das zugehörige Produkt und seine Packungswerte eindeutig bekannt sind. ChatGPT-Importe werden grundsätzlich als prüfpflichtig gekennzeichnet.
+- **Nicht** automatisch synchronisiert: ChatGPT, Google Sheets, iPhone- und Windows-Browser. Bestehende CSV-Exportfunktionen bleiben unverändert.
+- Die Anpassungen wurden auf Syntax und in einem mobilen Chromium-Browsertest geprüft. Ein vollständiger iPhone-Safari-Test ist technisch noch offen; `user-scalable=no` kann je nach iOS-Version für Barrierefreiheit abweichend behandelt werden.
 
-**Datenschutz:** Die App speichert weiterhin ausschließlich auf dem jeweiligen Gerät. Google-Sheets-CSV ist ein nutzerinitiierter Export; nur die separate optionale Open-Food-Facts-Suche sendet den Suchbegriff an einen externen Dienst.
+## Tests
 
-## Entwicklertests
-
-```sh
-node test-parser.cjs
-node test-v3.cjs
-node --check app.js && node --check parser.js
-```
-
-## Neu in V3.2: Lebensmittel manuell suchen
-
-Beim manuellen Hinzufügen oder Bearbeiten von Lebensmitteln gibt es jetzt ein Suchfeld statt einer langen Dropdown-Liste. Schon ab dem ersten Zeichen erscheinen maximal acht passende Treffer, einschließlich Alternativnamen; häufig verwendete Produkte werden innerhalb vergleichbar guter Treffer höher eingeordnet. Du wählst das Produkt per Fingertipp aus. Danach berechnet ENFLAME die Makros für die eingetragene Menge. Kein passendes Produkt? Unter Profil kannst du eigene Produkte mit Verpackungsnährwerten anlegen.
-
-Die Änderung betrifft nur die Benutzeroberfläche und verändert keine bestehenden Trackingdaten.
-
-
-## Version 3.2 – Oberfläche und Navigation
-
-- Profil: nur die gewünschten Funktionsbereiche und der Footer `ENFLAME Nutrition Personal Edition`; überflüssige Hinweise zu Google-Sheets-Import, lokaler Speicherung und KI-Gebühren aus der Oberfläche entfernt. Datenexport/Import und CSV-Funktionen bleiben erhalten.
-- Im Header neben `NUTRITION` erscheint dezent `v3.2`.
-- Die vier Haupttabs `Heute`, `Erfassen`, `Verlauf`, `Profil` sind auf dem iPhone dauerhaft am unteren Bildschirmrand sichtbar; die Inhaltsfläche scrollt unabhängig.
-- Horizontaler Swipe wechselt zu benachbarten Haupttabs. Vertikales Scrollen sowie Tippen/Schreiben in Formularfeldern bleiben unverändert. Links/Rechts-Swipe auf dem ersten/letzten Tab hat keine Wirkung.
-- Gleicher localStorage-Datenschlüssel `enflame_personal_v1`, damit vorhandene lokale Daten beim Dateiaustausch erhalten bleiben. **Vor dem Update trotzdem in Profil → Daten exportieren eine private Sicherung erstellen.**
-- Service-Worker-Cache und Script-Version auf 3.2.0 erhöht. Auf iPhones kann nach GitHub Pages Deployment ein einmaliges Neuladen erforderlich sein.
+- Kern-JavaScript-Syntax: `node --check app.js && node --check parser.js && node --check sw.js`.
+- Browser-Ablauf: Tab-Navigation, Tagtyp, manuelle Suche, Korrektur, Speichern, ChatGPT-Import, ungültige Daten abweisen, Fonts mit 16 px und keine Laufzeitfehler im getesteten Ablauf.
+- Parserfälle unter anderem: „100 g Skyr, äh 300 g Skyr“, „hundertfünfzig Gramm Reis“, „fünfundzwanzig Gramm Granola“, „1.000 Gramm Skyr“, „300 g Bier, nein, das waren 300 g Skyr“.

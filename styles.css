@@ -24,3 +24,63 @@
  .bottom-nav{position:relative;bottom:auto;z-index:20;flex:0 0 auto;height:calc(65px + env(safe-area-inset-bottom,0px));box-shadow:0 -4px 18px rgba(20,62,81,.06)}
  .nav-btn{min-height:44px}
 }
+
+
+/* ENFLAME v3.3 · iPhone: stable size, accessible hit targets, no accidental double-tap/focus zoom */
+html, body { -webkit-text-size-adjust: 100%; touch-action: manipulation; }
+button, [role="button"], a, summary { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+button { -webkit-user-select: none; user-select: none; }
+.primary, .secondary, .danger-btn, .icon-btn, .food-suggestion, .nav-btn,
+.date-step, .pill, .anchorbtn, .link-btn { min-height: 44px; }
+.icon-btn { min-width: 44px; }
+input, textarea, select, .field, .date-input, .chat-composer textarea,
+.food-picker .food-search, .parse-item .field, .parse-item-grid-search .field,
+.online-row .field { font-size: 16px !important; }
+.food-picker .food-search { min-height: 44px; }
+.view, .modal-panel { scroll-padding-bottom: 115px; }
+.modal-backdrop { touch-action: manipulation; }
+.modal-panel { -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.chatgpt-import{margin-top:16px;background:#fff;border:1px solid #d5e9ef;border-radius:16px;padding:12px 14px}
+.chatgpt-import summary{display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:800;cursor:pointer;min-height:44px;list-style:none;color:#087e97}
+.chatgpt-import summary::-webkit-details-marker{display:none}
+.chatgpt-import summary:after{content:'＋';font-size:19px;color:#0c9caf}
+.chatgpt-import[open] summary:after{content:'−'}
+.chatgpt-import p{font-size:12px;line-height:1.55;color:#688994;margin:6px 0 12px}
+.chatgpt-import textarea{width:100%;min-height:112px;resize:vertical;font-size:16px;border:1px solid #cce4e9;border-radius:12px;padding:12px;color:var(--text);background:#f9fcfd}
+.chatgpt-import .secondary{margin-top:9px}
+@media (max-width:800px){
+ .app-shell,.app-phone{height:var(--enflame-viewport-height,100dvh)}
+ .view{scroll-padding-bottom:calc(105px + env(safe-area-inset-bottom,0px));}
+ .bottom-nav{z-index:20;isolation:isolate;}
+ .nav-btn{min-height:54px}
+}
+
+
+/* ENFLAME v3.3 · iPhone: stable size, accessible hit targets, no accidental double-tap/focus zoom */
+html, body { -webkit-text-size-adjust: 100%; touch-action: manipulation; }
+button, [role="button"], a, summary { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+button { -webkit-user-select: none; user-select: none; }
+.primary, .secondary, .danger-btn, .icon-btn, .food-suggestion, .nav-btn,
+.date-step, .pill, .anchorbtn, .link-btn { min-height: 44px; }
+.icon-btn { min-width: 44px; }
+input, textarea, select, .field, .date-input, .chat-composer textarea,
+.food-picker .food-search, .parse-item .field, .parse-item-grid-search .field,
+.online-row .field { font-size: 16px !important; }
+.food-picker .food-search { min-height: 44px; }
+.view, .modal-panel { scroll-padding-bottom: 115px; }
+.modal-backdrop { touch-action: manipulation; }
+.modal-panel { -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.chatgpt-import{margin-top:16px;background:#fff;border:1px solid #d5e9ef;border-radius:16px;padding:12px 14px}
+.chatgpt-import summary{display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:800;cursor:pointer;min-height:44px;list-style:none;color:#087e97}
+.chatgpt-import summary::-webkit-details-marker{display:none}
+.chatgpt-import summary:after{content:'＋';font-size:19px;color:#0c9caf}
+.chatgpt-import[open] summary:after{content:'−'}
+.chatgpt-import p{font-size:12px;line-height:1.55;color:#688994;margin:6px 0 12px}
+.chatgpt-import textarea{width:100%;min-height:112px;resize:vertical;font-size:16px;border:1px solid #cce4e9;border-radius:12px;padding:12px;color:var(--text);background:#f9fcfd}
+.chatgpt-import .secondary{margin-top:9px}
+@media (max-width:800px){
+ .app-shell,.app-phone{height:var(--enflame-viewport-height,100dvh)}
+ .view{scroll-padding-bottom:calc(105px + env(safe-area-inset-bottom,0px));}
+ .bottom-nav{z-index:20;isolation:isolate;}
+ .nav-btn{min-height:54px}
+}

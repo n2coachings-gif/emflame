@@ -7,8 +7,29 @@ function norm(x){return String(x||'').toLocaleLowerCase('de-DE').normalize('NFD'
 const filler=/\b(?:aehm|ahm|ah|ae?hm+|ähm|hm+|aeh|quasi|sozusagen|halt|irgendwie|heute|morgen|frueh|ich|habe|hatte|gegessen|gehabt|nochmal|noch|dann|dazu|zusaetzlich|und|mit|zum|zur|dem|den|die|das|der|bitte|ca|circa|etwa|ungefaehr)\b/gi;
 function clean(x){return norm(x).replace(filler,' ').replace(/\s+/g,' ').trim()}
 function escapeRE(s){return s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}
-const quantityRE=/\b(\d+(?:[.,]\d+)?|ein(?:mal|e|en|em|er)?|halb(?:e|en|es)?|zwei|drei|vier|fuenf|funf|sechs|sieben|acht|neun|zehn|elf|zwoelf|zwanzig|dreissig|vierzig|fuenfzig|sechzig|siebzig|achtzig|neunzig|hundert|einhundert|zweihundert|dreihundert|vierhundert|fuenfhundert|sechshundert|siebenhundert|achthundert|neunhundert)\s*(kilogramm|kilo|kg|gramm|gr|g|milliliter|ml|liter|l|stueck|stk|portionen|portion|packungen|packung|riegel|scheiben|waffeln|kekse)?\b/g;
-function qtyList(s){const out=[];quantityRE.lastIndex=0;let m;while((m=quantityRE.exec(s))){let q=WORDNUM[m[1]]??Number(m[1].replace(',','.'));if(!Number.isFinite(q)||q<=0)continue;const t=m[2]||'';const unit=/^(kg|kilo)/.test(t)?'kg':/^(milliliter|ml)/.test(t)?'ml':/^(liter|l)$/.test(t)?'l':/^(gramm|gr|g)$/.test(t)?'g':/^(stueck|stk|portion|pack|riegel|scheiben|waffeln|kekse)/.test(t)?'piece':'';out.push({q,unit,start:m.index,end:quantityRE.lastIndex,raw:m[0]});}return out}
+// Apple Dictation may output numerals or German words; normalize both before nutrient lookup.
+// This parser is deliberately strict: an unknown word never becomes an invented number.
+const UNITS={null:0,ein:1,eins:1,eine:1,einen:1,einem:1,einer:1,zwei:2,drei:3,vier:4,funf:5,fuenf:5,sechs:6,sieben:7,acht:8,neun:9};
+const TEENS={zehn:10,elf:11,zwolf:12,zwoelf:12,dreizehn:13,vierzehn:14,funfzehn:15,fuenfzehn:15,sechzehn:16,siebzehn:17,achtzehn:18,neunzehn:19};
+const TENS={zwanzig:20,dreissig:30,dreissig:30,vierzig:40,funfzig:50,fuenfzig:50,sechzig:60,siebzig:70,achtzig:80,neunzig:90};
+function germanNumber(word){
+ if(/^\d{1,3}(?:\.\d{3})+$/.test(word))return Number(word.replace(/\./g,''));
+ if(/^\d+(?:[.,]\d+)?$/.test(word))return Number(word.replace(',','.'));
+ if(WORDNUM[word]!==undefined)return WORDNUM[word];
+ if(word==='anderthalb'||word==='eineinhalb'||word==='eineinhalbe')return 1.5;
+ if(UNITS[word]!==undefined)return UNITS[word];
+ if(TEENS[word]!==undefined)return TEENS[word];
+ if(TENS[word]!==undefined)return TENS[word];
+ // e.g. einundzwanzig, fuenfunddreissig
+ const compound=word.match(/^(ein|eins|zwei|drei|vier|funf|fuenf|sechs|sieben|acht|neun)und(zwanzig|dreissig|vierzig|funfzig|fuenfzig|sechzig|siebzig|achtzig|neunzig)$/);
+ if(compound)return UNITS[compound[1]]+TENS[compound[2]];
+ // e.g. hundertfuenfzig, einhundertfuenfundzwanzig, zweihundertdreissig
+ const hundreds=word.match(/^(ein|eins|zwei|drei|vier|funf|fuenf|sechs|sieben|acht|neun)?hundert(.*)$/);
+ if(hundreds){const factor=hundreds[1]?UNITS[hundreds[1]]:1,rest=hundreds[2];const tail=rest?germanNumber(rest):0;return Number.isFinite(tail)&&tail>=0&&tail<100?factor*100+tail:NaN;}
+ return NaN;
+}
+const quantityRE=/\b(\d+(?:[.,]\d+)?|[a-z]+)\s*(kilogramm|kilo|kg|gramm|gr|g|milliliter|ml|liter|l|stueck|stuck|stk|portionen|portion|packungen|packung|riegel|scheiben|waffeln|kekse)?\b/g;
+function qtyList(s){const out=[];quantityRE.lastIndex=0;let m;while((m=quantityRE.exec(s))){let q=germanNumber(m[1]);if(!Number.isFinite(q)||q<=0)continue;const t=m[2]||'';const unit=/^(kg|kilo)/.test(t)?'kg':/^(milliliter|ml)/.test(t)?'ml':/^(liter|l)$/.test(t)?'l':/^(gramm|gr|g)$/.test(t)?'g':/^(stueck|stuck|stk|portion|pack|riegel|scheiben|waffeln|kekse)/.test(t)?'piece':'';out.push({q,unit,start:m.index,end:quantityRE.lastIndex,raw:m[0]});}return out}
 function foodCalc(food,quantity,unit){if(!food||!Number.isFinite(Number(quantity))||quantity<=0)return null;let grams=+quantity;
  if(unit==='kg'||unit==='l')grams*=1000;
  else if(unit==='piece'||unit==='pack')grams*=Number(food.pieceWeight)||100;

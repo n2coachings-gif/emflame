@@ -16,11 +16,13 @@ function displayDate(s,long=false){return dateFrom(s).toLocaleDateString('de-DE'
 function makeDefault(){return {schema:'enflame-nutrition',version:1,days:{},meals:[],weights:[],tanita:[],customFoods:[],learnedAliases:{},settings:{training:2850,rest:2550,protein:140,fat:60,defaultType:''}}}
 function load(){try{const raw=localStorage.getItem(KEY);if(raw){const j=JSON.parse(raw);if(j.schema==='enflame-nutrition'&&j.version===1)return {...makeDefault(),...j,settings:{...makeDefault().settings,...j.settings}}}}catch(e){console.warn('ENFLAME: lokale Daten konnten nicht gelesen werden.',e)}return makeDefault()}
 let db=load(),activeDate=dateToday(),tab='today',historyMode='food',preview=null,previewText='',previewEditId=null,editMealId=null,toastTimer=null,weightDate=null,onlineResults=[],onlineIndex=-1;
+let pendingChatFoods=[]; // Private temporary foods until user confirms ChatGPT import.
+
 function save(){try{localStorage.setItem(KEY,JSON.stringify(db));return true}catch(e){toast('Speicher voll oder blockiert. Bitte Daten exportieren.');return false}}
 function toast(msg){const el=document.getElementById('toast');el.textContent=msg;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),2900)}
 function getFoods(){
   // User's own foods take precedence. Bundled catalog expands V1 without erasing any old entries.
-  const map=new Map();for(const f of [...BUILTIN,...EXTRA,...db.customFoods.filter(f=>f&&f.id&&typeof f.name==='string')]){
+  const map=new Map();for(const f of [...BUILTIN,...EXTRA,...db.customFoods.filter(f=>f&&f.id&&typeof f.name==='string'),...pendingChatFoods]){
    const old=map.get(f.id);map.set(f.id,old?{...old,...f,aliases:[...new Set([...(old.aliases||[]),...(f.aliases||[])])],pieceWeight:f.pieceWeight||old.pieceWeight,unit:f.unit||old.unit,baseUnit:f.baseUnit||old.baseUnit}:({...f}));}
   const foods=[...map.values()].reverse();
   // Learn the phrase when a person explicitly corrects a matching suggestion.
@@ -52,6 +54,7 @@ function renderToday(){const t=total(),targets=macrosTarget(),type=dayType(),mea
 function renderChat(){const meals=dateMeals();return `<div class="eyebrow">ENFLAME Smart Tracking · ${displayDate(activeDate)}</div><h1 class="page-heading">Ernährung erfassen</h1>${datePicker()}
 <div class="chat-list">${!meals.length&&!preview?`<div class="bubble bot">Hallo! Schreibe oder diktiere eine Mahlzeit. Ich erkenne Mengen und Lebensmittel aus deinem lokalen Katalog.</div>`:''}${meals.slice(-4).map(m=>{const t=mealTotals(m.items);return `<div class="bubble user">${esc(m.raw||m.title)}</div><div class="bubble bot">${ico('check',16)} Gespeichert: <strong>${n(t.kcal)} kcal</strong> · ${n(t.p)} g Protein · ${n(t.c)} g KH · ${n(t.f)} g Fett <button class="anchorbtn" data-action="edit-meal" data-id="${esc(m.id)}">Bearbeiten</button></div>`}).join('')}${preview?`<div class="bubble user">${esc(previewText)}</div>`:''}</div>
 <div class="chat-composer"><label for="chat-input" class="input-label">Deine Mahlzeit oder Korrektur</label><textarea id="chat-input" placeholder="z. B. 100g ungekochter Reis, 200g TK-Gemüse, 3 Eier ..." autocomplete="off" autocorrect="on" spellcheck="true"></textarea><div class="composer-foot"><span class="hint">Auch möglich: „Nein, 300 g Skyr statt Bier“</span><button class="primary" data-action="parse">Auswerten ${ico('chevronright',14)}</button></div></div>
+<details class="chatgpt-import"><summary>Aus ChatGPT übernehmen</summary><p>Mahlzeit hier mit ChatGPT auswerten lassen, die ENFLAME-JSON kopieren und hier einfügen. Vor dem Speichern kannst du jedes Lebensmittel prüfen.</p><textarea id="chatgpt-import-input" placeholder='ENFLAME-JSON hier einfügen …' spellcheck="false" autocorrect="off"></textarea><div class="row" style="flex-wrap:wrap;gap:8px"><button type="button" class="secondary" data-action="paste-chatgpt">Aus Zwischenablage einfügen</button><button type="button" class="primary" data-action="import-chatgpt">Mahlzeit prüfen</button></div></details>
 ${preview?renderPreview():''}`}
 // Instant searchable catalog. Never render a several-hundred-item native dropdown.
 function searchFoods(query,limit=8){
@@ -138,6 +141,59 @@ function addOnlineFood(index){const f=onlineResults[index];if(!f)return;
  if(preview){let ix=preview.items.findIndex(x=>!x.foodId);if(ix<0)preview.items.push({foodId:f.id,label:f.name,quantity:100,unit:'g'});else{const item=preview.items[ix];item.foodId=f.id;item.label=f.name;item.unknown=false;}}
  save();rerenderPreview();toast('Produkt übernommen. Menge prüfen und Mahlzeit bestätigen.');
 }
+// Import a ChatGPT-verified per-ingredient JSON into a review preview, never directly into the log.
+// This is an explicit clipboard transfer, not account/session synchronization and no API call is made.
+function parseChatGptPayload(text){
+ let raw=String(text||'').trim();
+ raw=raw.replace(/^```(?:json)?\s*/i,'').replace(/\s*```\s*$/,'').trim();
+ if(raw.length>16000)throw Error('Import ist zu groß.');
+ let data;try{data=JSON.parse(raw)}catch{throw Error('Bitte die vollständige ENFLAME-JSON aus ChatGPT einfügen.');}
+ if(data?.schema!=='enflame-meal-v1'||!Array.isArray(data.items)||!data.items.length||data.items.length>25)throw Error('Falsches Format oder zu viele Lebensmittel.');
+ if(data.date){
+   const dt=new Date(data.date+'T12:00:00Z');
+   if(!/^\d{4}-\d{2}-\d{2}$/.test(data.date)||Number.isNaN(dt.getTime())||dt.toISOString().slice(0,10)!==data.date)throw Error('Ungültiges Datum.');
+ }
+ const clean=[];
+ for(const row of data.items){
+   if(!row||typeof row.name!=='string'||row.name.trim().length<2||row.name.length>90)throw Error('Ungültiger Lebensmittelname.');
+   const quantity=Number(row.quantity),unit=row.unit;
+   if(!Number.isFinite(quantity)||quantity<=0||quantity>2000||!['g','ml'].includes(unit))throw Error('Menge muss in Gramm oder Milliliter vorliegen.');
+   const macro=[row.kcal,row.protein,row.carbs,row.fat].map(Number);
+   if(macro.some(x=>!Number.isFinite(x)||x<0))throw Error('Nährwerte fehlen oder sind ungültig.');
+   const [kcal,p,c,f]=macro;
+   if(kcal/quantity*100>1000||Math.max(p,c,f)/quantity*100>100||kcal>12000)throw Error('Unplausible Nährwerte.');
+   clean.push({name:row.name.trim(),quantity,unit,kcal,p,c,f});
+ }
+ return{date:data.date||activeDate,title:typeof data.title==='string'?data.title.slice(0,90):'Mahlzeit aus ChatGPT',items:clean};
+}
+function importChatGptMeal(){
+ const input=document.getElementById('chatgpt-import-input');
+ if(!input?.value.trim()){toast('Bitte zuerst die ENFLAME-JSON einfügen.');return}
+ let data;try{data=parseChatGptPayload(input.value)}catch(e){toast(e.message||'Ungültiges Format.');return}
+ if(preview&& !confirm('Die bisherige ungespeicherte Vorschau durch den ChatGPT-Import ersetzen?'))return;
+ if(db.meals.some(m=>m.date===data.date&&m.title===data.title&&m.items.length===data.items.length)){
+   if(!confirm('Am selben Tag gibt es bereits eine ähnliche Mahlzeit. Trotzdem importieren?'))return;
+ }
+ pendingChatFoods=[];
+ const prefix='chat-'+Date.now()+'-'+Math.random().toString(36).slice(2,7);
+ const items=[];
+ data.items.forEach((v,i)=>{
+   // Store per-100 g or ml nutrition and use the exact spoken/raw quantity. The app reviews all macros before saving.
+   const ratio=100/v.quantity, id=prefix+'-'+i;
+   const values={kcal:v.kcal*ratio,p:v.p*ratio,c:v.c*ratio,f:v.f*ratio};
+   // Reuse a previously confirmed identical ChatGPT product instead of adding duplicate catalog rows.
+   const matched=[...db.customFoods,...pendingChatFoods].find(x=>x.source==='ChatGPT Übertragung'&&parser.norm(x.name)===parser.norm(v.name)&&x.baseUnit===v.unit&&
+     ['kcal','p','c','f'].every(k=>Math.abs(Number(x[k])-values[k])<0.015));
+   const f=matched||{id,name:v.name,aliases:[v.name],...values,
+     baseUnit:v.unit,quality:'Übertragung aus ChatGPT: Produkt und Nährwerte vor dem Speichern kontrollieren.',source:'ChatGPT Übertragung'};
+   if(!matched)pendingChatFoods.push(f);
+   items.push({...parser.foodCalc(f,v.quantity,v.unit),foodId:f.id,label:v.name,quantity:v.quantity,unit:v.unit,review:'ChatGPT-Übertragung – Nährwerte prüfen'});
+ });
+ activeDate=data.date;previewEditId=null;previewText='ChatGPT-Import · '+data.title;
+ preview={title:data.title,items,notes:['Aus ChatGPT übernommen. Bitte die Nährwerte mit Verpackung bzw. zuverlässigen Referenzwerten abgleichen.'],pendingLearn:[]};
+ nav('chat');document.getElementById('preview-card')?.scrollIntoView({block:'nearest'});
+ toast('Import übernommen. Alle Positionen vor dem Speichern prüfen.');
+}
 function doParse(){
  const input=document.getElementById('chat-input'),text=input?.value.trim();
  if(!text){toast('Bitte zuerst Lebensmittel eingeben.');input?.focus();return}
@@ -160,7 +216,7 @@ function doParse(){
      toast('Bitte angeben, welche Position ersetzt werden soll.');
    }
  }else{
-   previewEditId=null;previewText=text;preview=parser.parse(text,getFoods());preview.title='Mahlzeit';preview.pendingLearn=[];
+   pendingChatFoods=[];previewEditId=null;previewText=text;preview=parser.parse(text,getFoods());preview.title='Mahlzeit';preview.pendingLearn=[];
  }
  render();document.getElementById('preview-card')?.scrollIntoView({block:'nearest',behavior:'smooth'});
 }
@@ -171,6 +227,8 @@ function saveMeal(){
  const items=recalcItems(preview.items),title=(document.getElementById('meal-name')?.value||preview.title||'Mahlzeit').trim().slice(0,90);
  const warnings=items.filter(it=>it.review||food(it.foodId)?.quality).length;
  if(warnings&&!confirm(`${warnings} Lebensmittel haben unbestätigte bzw. geschätzte Produktwerte. Hast du die Angaben geprüft und möchtest du sie so speichern?`))return;
+ for(const f of pendingChatFoods){if(preview.items.some(i=>i.foodId===f.id)&&!db.customFoods.some(existing=>existing.id===f.id))db.customFoods.push(f)}
+ pendingChatFoods=[];
  if(previewEditId){const ix=db.meals.findIndex(m=>m.id===previewEditId);if(ix<0){toast('Originalmahlzeit fehlt – nichts geändert.');return}db.meals[ix]={...db.meals[ix],title,items,raw:previewText,updatedAt:new Date().toISOString()}}
  else db.meals.push({id:`m-${Date.now()}-${Math.random().toString(36).slice(2,8)}`,date:activeDate,createdAt:new Date().toISOString(),title,raw:previewText,items});
  // Learning requires the user's explicit consent: e.g. "Bier" can be a real beverage.
@@ -216,7 +274,7 @@ function modalEvent(a,btn){if(a==='close'){closeModal();return}if(a==='set-type'
 view.addEventListener('click',event=>{const choice=event.target.closest('[data-food-choice]');if(choice){pickFood(choice);return}const btn=event.target.closest('[data-action]');if(!btn)return;const a=btn.dataset.action;
  if(a==='date-prev'||a==='date-next'){activeDate=plusDays(activeDate,a==='date-prev'?-1:1);preview=null;render();return}
  if(a==='day-type'){showDayType();return}if(a==='chat'){nav('chat');return}if(a==='settings'){nav('settings');return}if(a==='weight'){showWeight();return}if(a==='weight-date'){showWeight(btn.dataset.date);return}
- if(a==='online-search'){onlineSearch();return}if(a==='online-add'){addOnlineFood(Number(btn.dataset.index));return}if(a==='parse'){doParse();return}if(a==='apply-correction-target'){const ix=Number(document.getElementById('correction-target')?.value),replacement=preview?.correctionPending?.replacement;if(preview&&replacement&&Number.isInteger(ix)&&preview.items[ix]){const old=preview.items[ix];preview.pendingLearn??=[];preview.pendingLearn.push({term:old.label,foodId:replacement.foodId});preview.items[ix]={...replacement,correctedFrom:old.label};preview.notes=['Manuelle Zuordnung der Sprachkorrektur – bitte prüfen.'];preview.correctionPending=null;rerenderPreview();}return}if(a==='cancel-parse'){preview=null;previewText='';previewEditId=null;render();return}if(a==='save-meal'){saveMeal();return}if(a==='edit-meal'){showEditMeal(btn.dataset.id);return}if(a==='edit-legacy'){showLegacy();return}
+ if(a==='paste-chatgpt'){(async()=>{try{const content=await navigator.clipboard.readText();const ta=document.getElementById('chatgpt-import-input');if(ta){ta.value=content;toast('Eingefügt. Jetzt „Mahlzeit prüfen“ antippen.')}}catch(e){toast('Zwischenablage-Zugriff nicht erlaubt. Bitte Textfeld antippen und manuell einfügen.')}})();return}if(a==='import-chatgpt'){importChatGptMeal();return}if(a==='online-search'){onlineSearch();return}if(a==='online-add'){addOnlineFood(Number(btn.dataset.index));return}if(a==='parse'){doParse();return}if(a==='apply-correction-target'){const ix=Number(document.getElementById('correction-target')?.value),replacement=preview?.correctionPending?.replacement;if(preview&&replacement&&Number.isInteger(ix)&&preview.items[ix]){const old=preview.items[ix];preview.pendingLearn??=[];preview.pendingLearn.push({term:old.label,foodId:replacement.foodId});preview.items[ix]={...replacement,correctedFrom:old.label};preview.notes=['Manuelle Zuordnung der Sprachkorrektur – bitte prüfen.'];preview.correctionPending=null;rerenderPreview();}return}if(a==='cancel-parse'){preview=null;previewText='';previewEditId=null;pendingChatFoods=[];render();return}if(a==='save-meal'){saveMeal();return}if(a==='edit-meal'){showEditMeal(btn.dataset.id);return}if(a==='edit-legacy'){showLegacy();return}
  if(a==='remove-item'){preview.items.splice(+btn.dataset.index,1);rerenderPreview();return}if(a==='add-item'){preview.items.push({foodId:'',quantity:100,unit:'g',label:'Neues Lebensmittel',unknown:true});rerenderPreview();focusLastFoodSearch('preview');return}
  if(a==='history-tab'){historyMode=btn.dataset.mode;render();return}if(a==='view-date'){activeDate=btn.dataset.date;nav('today');return}
  if(a==='save-goals'){const vals={training:Number(document.getElementById('goal-training').value),rest:Number(document.getElementById('goal-rest').value),protein:Number(document.getElementById('goal-p').value),fat:Number(document.getElementById('goal-f').value)};if(!Object.values(vals).every(Number.isFinite)||vals.training<500||vals.training>10000||vals.rest<500||vals.rest>10000||vals.protein<0||vals.fat<0||Math.min(vals.training,vals.rest)<vals.protein*4+vals.fat*9){toast('Bitte Ziele und Makros prüfen.');return}Object.assign(db.settings,vals);save();render();toast('Ziele gespeichert.');return}
@@ -239,7 +297,7 @@ modalRoot.addEventListener('input',event=>{if(!editDraft)return;const el=event.t
 if(el.id==='edit-meal-title'){editDraft.title=el.value;return}if(el.hasAttribute('data-edit-qty')){const i=Number(el.getAttribute('data-edit-qty'));updateItem(editDraft.items[i],'qty',el.value);refreshMacroPreview(document.querySelector('.modal-panel'),editDraft.items)}});
 modalRoot.addEventListener('change',event=>{if(!editDraft)return;const el=event.target;const k=['edit-food','edit-unit'].find(k=>el.hasAttribute('data-'+k));if(!k)return;updateItem(editDraft.items[Number(el.getAttribute('data-'+k))],k.split('-')[1],el.value);editDraft.items=recalcItems(editDraft.items);const title=document.getElementById('edit-meal-title')?.value;if(title)editDraft.title=title;drawEditMeal()});
 modalRoot.addEventListener('click',event=>{const btn=event.target.closest('[data-action="remove-edit-item"]');if(btn){editDraft.items.splice(+btn.dataset.index,1);drawEditMeal()}});
-document.querySelectorAll('[data-nav]').forEach(x=>x.addEventListener('click',()=>{preview=null;previewEditId=null;nav(x.dataset.nav)}));
+document.querySelectorAll('[data-nav]').forEach(x=>x.addEventListener('click',()=>{preview=null;previewEditId=null;pendingChatFoods=[];nav(x.dataset.nav)}));
 // Main-tab swipe navigation: no interference with vertical scrolling, forms or modal interactions.
 const NAV_ORDER=['today','chat','history','settings'];
 let gestureStart=null;
@@ -264,7 +322,18 @@ document.getElementById('import-file').addEventListener('change',async function(
 document.addEventListener('focusin',e=>{if(e.target.matches('[data-preview-search],[data-edit-search]'))updateFoodSearch(e.target)});
 document.addEventListener('click',e=>{if(!e.target.closest('.food-picker'))hideFoodSearch()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){hideFoodSearch();closeModal()}if((e.metaKey||e.ctrlKey)&&e.key==='Enter'&&document.activeElement?.id==='chat-input'){e.preventDefault();doParse()}});
-if('serviceWorker'in navigator&&location.protocol.startsWith('http'))window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=3.2.0').catch(e=>console.warn('Offline-Serviceworker nicht aktiviert',e)));
+// Fit the visible iPhone viewport when the virtual keyboard opens; keep nav and tap controls reachable.
+if(window.visualViewport){
+ let viewportRaf=0;
+ function syncViewport(){cancelAnimationFrame(viewportRaf);viewportRaf=requestAnimationFrame(()=>{
+  if(window.innerWidth<=800&&window.visualViewport.height>200){
+   document.documentElement.style.setProperty('--enflame-viewport-height',Math.round(window.visualViewport.height)+'px');
+  }else document.documentElement.style.removeProperty('--enflame-viewport-height');
+ });}
+ window.visualViewport.addEventListener('resize',syncViewport,{passive:true});
+ window.addEventListener('resize',syncViewport,{passive:true});syncViewport();
+}
+if('serviceWorker'in navigator&&location.protocol.startsWith('http'))window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=3.3.0').catch(e=>console.warn('Offline-Serviceworker nicht aktiviert',e)));
 render();
-window.ENFLAME_DEV={getState:()=>structuredClone(db),setDate:(x)=>{activeDate=x;render()},parse:(x)=>parser.parse(x,getFoods()),catalog:()=>getFoods()};
+window.ENFLAME_DEV={getState:()=>structuredClone(db),setDate:(x)=>{activeDate=x;render()},parse:(x)=>parser.parse(x,getFoods()),catalog:()=>getFoods(),parseChatGptPayload};
 })();
