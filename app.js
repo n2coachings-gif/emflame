@@ -196,6 +196,8 @@ function importChatGptMeal(){
 }
 function doParse(){
  const input=document.getElementById('chat-input'),text=input?.value.trim();
+ hideFoodSearch();
+ if(document.activeElement&&typeof document.activeElement.blur==='function')document.activeElement.blur();
  if(!text){toast('Bitte zuerst Lebensmittel eingeben.');input?.focus();return}
  const correction=parser.isCorrection(text);
  if(correction){
@@ -297,6 +299,27 @@ modalRoot.addEventListener('input',event=>{if(!editDraft)return;const el=event.t
 if(el.id==='edit-meal-title'){editDraft.title=el.value;return}if(el.hasAttribute('data-edit-qty')){const i=Number(el.getAttribute('data-edit-qty'));updateItem(editDraft.items[i],'qty',el.value);refreshMacroPreview(document.querySelector('.modal-panel'),editDraft.items)}});
 modalRoot.addEventListener('change',event=>{if(!editDraft)return;const el=event.target;const k=['edit-food','edit-unit'].find(k=>el.hasAttribute('data-'+k));if(!k)return;updateItem(editDraft.items[Number(el.getAttribute('data-'+k))],k.split('-')[1],el.value);editDraft.items=recalcItems(editDraft.items);const title=document.getElementById('edit-meal-title')?.value;if(title)editDraft.title=title;drawEditMeal()});
 modalRoot.addEventListener('click',event=>{const btn=event.target.closest('[data-action="remove-edit-item"]');if(btn){editDraft.items.splice(+btn.dataset.index,1);drawEditMeal()}});
+
+// iPhone/Safari can swallow the first tap while the keyboard is open.
+// Trigger buttons on touch pointer-down so actions like "Auswerten" always respond immediately.
+let fastTapAt=0;
+function enableFastTap(root){
+ if(!root)return;
+ root.addEventListener('pointerdown',event=>{
+  if(event.pointerType!=='touch')return;
+  const target=event.target.closest('[data-action],[data-food-choice],[data-modal],[data-nav]');
+  if(!target||event.target.closest('input,textarea,select'))return;
+  const now=Date.now();
+  if(now-fastTapAt<320)return;
+  fastTapAt=now;
+  event.preventDefault();
+  target.click();
+ },{passive:false});
+}
+enableFastTap(view);
+enableFastTap(modalRoot);
+enableFastTap(document.querySelector('.bottom-nav'));
+
 document.querySelectorAll('[data-nav]').forEach(x=>x.addEventListener('click',()=>{preview=null;previewEditId=null;pendingChatFoods=[];nav(x.dataset.nav)}));
 // Main-tab swipe navigation: no interference with vertical scrolling, forms or modal interactions.
 const NAV_ORDER=['today','chat','history','settings'];
@@ -333,7 +356,19 @@ if(window.visualViewport){
  window.visualViewport.addEventListener('resize',syncViewport,{passive:true});
  window.addEventListener('resize',syncViewport,{passive:true});syncViewport();
 }
-if('serviceWorker'in navigator&&location.protocol.startsWith('http'))window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=3.3.0').catch(e=>console.warn('Offline-Serviceworker nicht aktiviert',e)));
+document.addEventListener('dblclick',e=>{e.preventDefault();},{passive:false});
+document.addEventListener('gesturestart',e=>{e.preventDefault();},{passive:false});
+let lastTouchEnd=0;
+document.addEventListener('touchend',e=>{
+ const now=Date.now();
+ if(now-lastTouchEnd<280&&!e.target.closest('input,textarea,select'))e.preventDefault();
+ lastTouchEnd=now;
+},{passive:false});
+document.addEventListener('focusin',e=>{
+ if(e.target.matches('#chat-input'))setTimeout(()=>e.target.scrollIntoView({block:'center',behavior:'smooth'}),120);
+});
+
+if('serviceWorker'in navigator&&location.protocol.startsWith('http'))window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=3.4.0').catch(e=>console.warn('Offline-Serviceworker nicht aktiviert',e)));
 render();
 window.ENFLAME_DEV={getState:()=>structuredClone(db),setDate:(x)=>{activeDate=x;render()},parse:(x)=>parser.parse(x,getFoods()),catalog:()=>getFoods(),parseChatGptPayload};
 })();

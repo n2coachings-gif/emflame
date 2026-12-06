@@ -7,6 +7,18 @@ function norm(x){return String(x||'').toLocaleLowerCase('de-DE').normalize('NFD'
 const filler=/\b(?:aehm|ahm|ah|ae?hm+|ähm|hm+|aeh|quasi|sozusagen|halt|irgendwie|heute|morgen|frueh|ich|habe|hatte|gegessen|gehabt|nochmal|noch|dann|dazu|zusaetzlich|und|mit|zum|zur|dem|den|die|das|der|bitte|ca|circa|etwa|ungefaehr)\b/gi;
 function clean(x){return norm(x).replace(filler,' ').replace(/\s+/g,' ').trim()}
 function escapeRE(s){return s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}
+
+function isNumberToken(token){return Number.isFinite(germanNumber(norm(token)))}
+function normalizeSpeechArtifacts(input){
+ let s=String(input||'');
+ s=s.replace(/[“”„"']/g,' ');
+ s=s.replace(/\u00a0/g,' ');
+ s=s.replace(/(?<!\d),(?!\d)/g,' ');
+ s=s.replace(/\b(\d+(?:[.,]\d+)?|[a-zäöüß]+)\s*(gramm|g|ml|milliliter|stk|stueck|stuck)\b\s*,?\s*(?:nee|nein|doch|sorry|korrektur|ich meine|ich meinte)\s+\b(\d+(?:[.,]\d+)?|[a-zäöüß]+)\s*(?=gramm|g|ml|milliliter|stk|stueck|stuck)\b/giu,(m,a,u,b)=>isNumberToken(a)&&isNumberToken(b)?`${b} ${u}`:m);
+ s=s.replace(/\b(\d+(?:[.,]\d+)?|[a-zäöüß]+)\b\s*,?\s*(?:nee|nein|doch|sorry|korrektur|ich meine|ich meinte|besser gesagt)\s+\b(\d+(?:[.,]\d+)?|[a-zäöüß]+)\b(?=\s+[a-zäöüß])/giu,(m,a,b)=>isNumberToken(a)&&isNumberToken(b)?`${b}`:m);
+ s=s.replace(/\s+/g,' ').trim();
+ return s;
+}
 // Apple Dictation may output numerals or German words; normalize both before nutrient lookup.
 // This parser is deliberately strict: an unknown word never becomes an invented number.
 const UNITS={null:0,ein:1,eins:1,eine:1,einen:1,einem:1,einer:1,zwei:2,drei:3,vier:4,funf:5,fuenf:5,sechs:6,sieben:7,acht:8,neun:9};
@@ -130,7 +142,7 @@ function identifyBrandReview(text,match,next){
  if(product.includes(brand))return'';
  return `Marke ${brand.toUpperCase()} genannt, aber für dieses Produkt sind keine verifizierten Markenwerte hinterlegt. Allgemeiner Katalogwert – bitte Packung prüfen.`;
 }
-function parse(input,foods){const raw=String(input||'').trim();if(!raw)return{items:[],notes:[],cleaned:''};const cross=repairCrossFood(norm(raw),foods),fix=repairCorrections(cross.text,foods),text=fix.text,matches=identify(text,foods),notes=[...cross.notes,...fix.notes],items=[];
+function parse(input,foods){const raw=normalizeSpeechArtifacts(String(input||'').trim());if(!raw)return{items:[],notes:[],cleaned:''};const cross=repairCrossFood(norm(raw),foods),fix=repairCorrections(cross.text,foods),text=fix.text,matches=identify(text,foods),notes=[...cross.notes,...fix.notes],items=[];
  if(!matches.length){const q=qtyList(text);if(q.length){notes.push('Keine passenden Lebensmittel gefunden. Bitte manuell auswählen.');for(let i=0;i<q.length;i++){const next=q[i+1];items.push({foodId:'',quantity:q[i].q,unit:q[i].unit||'g',label:text.slice(q[i].end,next?next.start:undefined).trim()||'Unbekannt',unknown:true});}}else notes.push('Keine Lebensmittel erkannt. Beispiel: „100 Gramm Reis, 3 Eier“.');return{items,notes,cleaned:clean(raw)}}
  const consumed=[];
  for(let i=0;i<matches.length;i++){

@@ -84,3 +84,16 @@ input, textarea, select, .field, .date-input, .chat-composer textarea,
  .bottom-nav{z-index:20;isolation:isolate;}
  .nav-btn{min-height:54px}
 }
+
+
+/* ENFLAME v3.4 fixes: sticky composer, no accidental zoom, cleaner dictation workflow */
+html,body{overscroll-behavior:none}
+.chat-list{padding-bottom:8px}
+.chat-composer{position:sticky;bottom:10px;z-index:8;box-shadow:0 8px 24px rgba(10,61,77,.08)}
+.chat-composer textarea{font-size:16px!important;min-height:92px}
+.composer-foot{align-items:flex-end}
+.composer-foot .primary{flex-shrink:0}
+#chat-input{transform:translateZ(0)}
+@media (max-width:800px){
+  .chat-composer{bottom:8px;margin-bottom:6px}
+}

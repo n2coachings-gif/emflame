@@ -9,7 +9,7 @@ Kostenlose statische iPhone-Web-App / PWA, ohne kostenpflichtige KI-API. iPhone-
 3. **Zahlen aus iPhone-Diktat:** Neben Ziffern werden nun zusammengesetzte deutsche Zahlwörter erkannt, z. B. „hundertfünfzig Gramm“, „zweihundertfünfzig Gramm“ und „fünfundzwanzig Gramm“. Tausendertrennpunkte wie „1.000 Gramm“ werden als Tausend interpretiert. Selbstkorrekturen wie „100 Gramm Skyr, äh 300 Gramm Skyr“ bleiben erhalten.
 4. **„Aus ChatGPT übernehmen“ im Tab Erfassen:** Klappbereich unter dem gewöhnlichen Eingabefeld. Hier kann eine von ChatGPT ausgewertete Mahlzeit als JSON eingefügt und in einer **Prüfansicht** übernommen werden. Optionale Schaltfläche „Aus Zwischenablage einfügen“ (wenn Browser den Clipboard-Zugriff erlaubt). Danach müssen die Lebensmittel bestätigt werden. Erst dann werden die Nährwerte addiert.
 5. **Sichere Prüfung:** Ungültige Formate und unplausible Makros werden abgefangen. Importierte Nährwerte sind gekennzeichnet und erfordern vor dem Speichern eine Bestätigung. Gleiche bestätigte ChatGPT-Produktwerte werden beim wiederholten Import nicht als neue Dublette angelegt.
-6. **Version:** Im Header `v3.3`, Cache und Skriptdateien auf `3.3.0` angehoben.
+6. **Version:** Im Header `v3.4`, Cache und Skriptdateien auf `3.3.0` angehoben.
 
 ## So überträgst du eine Mahlzeit aus diesem Chat
 
@@ -41,7 +41,7 @@ Beispiel für das Format (nur Beispiel, nicht automatisch eintragen):
 1. **Unbedingt zuerst** in der bisherigen App unter **Profil → Daten exportieren** ein privates JSON-Backup sichern.
 2. Alle Dateien aus dieser ZIP in dein bestehendes Repository **`emflame`** in den Root des `main`-Branches hochladen und gleichnamige Dateien überschreiben.
 3. GitHub Pages bleibt unter `https://n2coachings-gif.github.io/emflame/` erreichbar.
-4. iPhone-App schließen und neu öffnen. Oben auf die kleine Versionsanzeige **v3.3** achten. Falls noch v3.2 sichtbar ist: in Safari die Seite neu laden, aber **Website-Daten nicht löschen**.
+4. iPhone-App schließen und neu öffnen. Oben auf die kleine Versionsanzeige **v3.4** achten. Falls noch v3.2 sichtbar ist: in Safari die Seite neu laden, aber **Website-Daten nicht löschen**.
 5. Die private Daten-Backup-JSON nicht auf GitHub hochladen.
 
 ## Qualitätsgrenzen
