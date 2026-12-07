@@ -97,3 +97,33 @@ html,body{overscroll-behavior:none}
 @media (max-width:800px){
   .chat-composer{bottom:8px;margin-bottom:6px}
 }
+
+
+/* ENFLAME V3.5: stable iPhone keyboard, graph, concise interface */
+.cal-top{min-height:54px;align-items:center}
+.cal-top>.pill{min-height:42px;display:inline-flex;align-items:center;justify-content:center;transform:translateY(6px);text-align:center;line-height:1.2}
+.stat-select{appearance:none;display:block;width:100%;text-align:left;color:inherit;font:inherit;cursor:pointer;min-height:99px}
+.stat-select .stat-change{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.stat-select .stat-change svg{color:#089db1;flex-shrink:0}
+.stat-select:active,.range-option:active{background:#e8f7f9}
+.weight-card{padding:16px;margin-top:12px}
+.range-options{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.range-option{border:1px solid #d5e8ee;border-radius:13px;background:#fff;min-height:62px;padding:12px;color:#234957;font-size:14px;font-weight:750;display:flex;gap:10px;justify-content:center;align-items:center}
+.range-option.selected{background:#e7f8fb;border-color:#0bb7ca;color:#028fa7}
+.weight-chart-wrap{position:relative;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.weight-chart{width:100%;height:auto;touch-action:pan-y;cursor:crosshair;outline:none}
+.weight-chart-tooltip{position:absolute;top:3px;transform:translateX(-50%);z-index:3;white-space:nowrap;background:#153b48;color:#fff;padding:7px 10px;border-radius:10px;font-size:12px;font-weight:750;box-shadow:0 5px 16px #11354422;pointer-events:none}
+.weight-chart-tooltip[hidden]{display:none}
+.chatgpt-actions{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.chatgpt-actions .secondary{display:flex;align-items:center;gap:7px}
+.online-box>button{margin-top:9px}
+#bridge-fallback-text{resize:vertical;font-size:14px;line-height:1.5}
+@media (max-width:800px){
+  .app-shell,.app-phone{height:var(--enflame-viewport-height,100svh);max-height:var(--enflame-viewport-height,100svh)}
+  .view{min-height:0;overscroll-behavior:contain}
+  .chat-composer{position:relative;bottom:auto;z-index:1;margin-bottom:12px;box-shadow:none}
+  body.keyboard-open .bottom-nav{display:none}
+  body.keyboard-open .view{padding-bottom:max(28px,env(safe-area-inset-bottom))}
+  body.keyboard-open .app-shell,body.keyboard-open .app-phone{height:var(--enflame-viewport-height,100svh)}
+  .cal-top>.pill{transform:translateY(5px)}
+}

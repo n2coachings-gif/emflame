@@ -13,10 +13,22 @@ function dateToday(){const d=new Date();return `${d.getFullYear()}-${String(d.ge
 function dateFrom(s){const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d,12)}
 function plusDays(date,days){const d=dateFrom(date);d.setDate(d.getDate()+days);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
 function displayDate(s,long=false){return dateFrom(s).toLocaleDateString('de-DE',long?{weekday:'long',day:'numeric',month:'long'}:{day:'2-digit',month:'2-digit',year:'numeric'})}
-function makeDefault(){return {schema:'enflame-nutrition',version:1,days:{},meals:[],weights:[],tanita:[],customFoods:[],learnedAliases:{},settings:{training:2850,rest:2550,protein:140,fat:60,defaultType:''}}}
+function makeDefault(){return {schema:'enflame-nutrition',version:1,days:{},meals:[],weights:[],tanita:[],customFoods:[],learnedAliases:{},settings:{training:2850,rest:2550,protein:140,fat:60,defaultType:'',weightRange:'30'}}}
 function load(){try{const raw=localStorage.getItem(KEY);if(raw){const j=JSON.parse(raw);if(j.schema==='enflame-nutrition'&&j.version===1)return {...makeDefault(),...j,settings:{...makeDefault().settings,...j.settings}}}}catch(e){console.warn('ENFLAME: lokale Daten konnten nicht gelesen werden.',e)}return makeDefault()}
 let db=load(),activeDate=dateToday(),tab='today',historyMode='food',preview=null,previewText='',previewEditId=null,editMealId=null,toastTimer=null,weightDate=null,onlineResults=[],onlineIndex=-1;
 let pendingChatFoods=[]; // Private temporary foods until user confirms ChatGPT import.
+const WEIGHT_RANGES=[{days:7,label:'1 Woche'},{days:14,label:'2 Wochen'},{days:30,label:'1 Monat'},{days:90,label:'3 Monate'},{days:180,label:'6 Monate'},{days:365,label:'12 Monate'}];
+let weightRange=String(db.settings.weightRange||'30'),weightChartPoints=[],weightChartPointer=-1;
+function rangeLabel(){return WEIGHT_RANGES.find(x=>String(x.days)===weightRange)?.label||'1 Monat'}
+function filteredWeightRange(weights){
+ const count=Number(weightRange)||30,begin=plusDays(activeDate,-count+1);
+ return weights.filter(w=>w.date>=begin&&w.date<=activeDate);
+}
+function changeWeightRange(days){
+ if(!WEIGHT_RANGES.some(x=>x.days===Number(days)))return;
+ weightRange=String(days);db.settings.weightRange=weightRange;save();closeModal();render();
+}
+
 
 function save(){try{localStorage.setItem(KEY,JSON.stringify(db));return true}catch(e){toast('Speicher voll oder blockiert. Bitte Daten exportieren.');return false}}
 function toast(msg){const el=document.getElementById('toast');el.textContent=msg;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),2900)}
@@ -52,9 +64,9 @@ function renderToday(){const t=total(),targets=macrosTarget(),type=dayType(),mea
  <div class="weight-highlight"><div><strong>Körpergewicht</strong><small>${w?`Letzte Messung · ${displayDate(w.date)}`:'Noch kein Gewicht erfasst'}</small></div><div class="row"><div class="weight-number num">${w?n1(w.value):'—'} <small>kg</small></div><button class="icon-btn" data-action="weight" aria-label="Gewicht eintragen">${ico('plus',17)}</button></div></div>
  <button class="quick-add" data-action="chat"><span class="plus">＋</span><span class="quick-label">Essen schreiben oder diktieren ...</span><span class="mic-tile">${ico('mic',19)}</span></button>`}
 function renderChat(){const meals=dateMeals();return `<div class="eyebrow">ENFLAME Smart Tracking · ${displayDate(activeDate)}</div><h1 class="page-heading">Ernährung erfassen</h1>${datePicker()}
-<div class="chat-list">${!meals.length&&!preview?`<div class="bubble bot">Hallo! Schreibe oder diktiere eine Mahlzeit. Ich erkenne Mengen und Lebensmittel aus deinem lokalen Katalog.</div>`:''}${meals.slice(-4).map(m=>{const t=mealTotals(m.items);return `<div class="bubble user">${esc(m.raw||m.title)}</div><div class="bubble bot">${ico('check',16)} Gespeichert: <strong>${n(t.kcal)} kcal</strong> · ${n(t.p)} g Protein · ${n(t.c)} g KH · ${n(t.f)} g Fett <button class="anchorbtn" data-action="edit-meal" data-id="${esc(m.id)}">Bearbeiten</button></div>`}).join('')}${preview?`<div class="bubble user">${esc(previewText)}</div>`:''}</div>
-<div class="chat-composer"><label for="chat-input" class="input-label">Deine Mahlzeit oder Korrektur</label><textarea id="chat-input" placeholder="z. B. 100g ungekochter Reis, 200g TK-Gemüse, 3 Eier ..." autocomplete="off" autocorrect="on" spellcheck="true"></textarea><div class="composer-foot"><span class="hint">Auch möglich: „Nein, 300 g Skyr statt Bier“</span><button class="primary" data-action="parse">Auswerten ${ico('chevronright',14)}</button></div></div>
-<details class="chatgpt-import"><summary>Aus ChatGPT übernehmen</summary><p>Mahlzeit hier mit ChatGPT auswerten lassen, die ENFLAME-JSON kopieren und hier einfügen. Vor dem Speichern kannst du jedes Lebensmittel prüfen.</p><textarea id="chatgpt-import-input" placeholder='ENFLAME-JSON hier einfügen …' spellcheck="false" autocorrect="off"></textarea><div class="row" style="flex-wrap:wrap;gap:8px"><button type="button" class="secondary" data-action="paste-chatgpt">Aus Zwischenablage einfügen</button><button type="button" class="primary" data-action="import-chatgpt">Mahlzeit prüfen</button></div></details>
+<div class="chat-list">${!meals.length&&!preview?`<div class="bubble bot">Du kannst deine Mahlzeit schreiben oder diktieren.</div>`:''}${meals.slice(-4).map(m=>{const t=mealTotals(m.items);return `<div class="bubble user">${esc(m.raw||m.title)}</div><div class="bubble bot">${ico('check',16)} Gespeichert: <strong>${n(t.kcal)} kcal</strong> · ${n(t.p)} g Protein · ${n(t.c)} g KH · ${n(t.f)} g Fett <button class="anchorbtn" data-action="edit-meal" data-id="${esc(m.id)}">Bearbeiten</button></div>`}).join('')}${preview?`<div class="bubble user">${esc(previewText)}</div>`:''}</div>
+<div class="chat-composer"><label for="chat-input" class="input-label">Deine Mahlzeit oder Korrektur</label><textarea id="chat-input" placeholder="z. B. 100g ungekochter Reis, 200g TK-Gemüse, 3 Eier ..." autocomplete="off" autocorrect="on" spellcheck="true"></textarea><div class="composer-foot"><span class="hint">Mengen einfach nachsprechen oder korrigieren.</span><button class="primary" data-action="parse">Auswerten ${ico('chevronright',14)}</button></div></div>
+<details class="chatgpt-import"><summary>Mit ChatGPT prüfen / übernehmen</summary><div class="chatgpt-actions"><button type="button" class="secondary" data-action="ask-chatgpt">${ico('message',18)} In ChatGPT prüfen</button><button type="button" class="secondary" data-action="paste-chatgpt">${ico('download',17)} Antwort einfügen</button></div><textarea id="chatgpt-import-input" placeholder="ENFLAME-JSON aus ChatGPT hier einfügen …" spellcheck="false" autocorrect="off" aria-label="ENFLAME-JSON aus ChatGPT einfügen"></textarea><button type="button" class="primary" data-action="import-chatgpt">Mahlzeit prüfen</button></details>
 ${preview?renderPreview():''}`}
 // Instant searchable catalog. Never render a several-hundred-item native dropdown.
 function searchFoods(query,limit=8){
@@ -99,16 +111,63 @@ function pickFood(btn){
  if(kind==='edit'&&editDraft?.items[ix]){updateItem(editDraft.items[ix],'food',id);editDraft.items=recalcItems(editDraft.items);const title=document.getElementById('edit-meal-title')?.value;if(title)editDraft.title=title;drawEditMeal()}
 }
 function focusLastFoodSearch(kind){const root=kind==='edit'?modalRoot:view;const arr=root.querySelectorAll(`[data-${kind}-search]`);const input=arr[arr.length-1];if(input){input.focus();updateFoodSearch(input)}}
-function renderPreview(){const items=preview.items;const valid=items.length>0&&items.every(x=>x.foodId&&x.quantity>0);const totals=mealTotals(items.map(x=>{const f=food(x.foodId);return f?parser.foodCalc(f,x.quantity,x.unit):{}}));return `<section class="parse-card" id="preview-card"><div class="parse-head"><h3>${ico('check',17)} ${previewEditId?'Mahlzeit korrigieren':'Mahlzeit prüfen'}</h3><span class="pill-soft ${valid?'green':'amber'}">${valid?'Bereit':'Prüfen'}</span></div><p class="data-note">Jedes Produkt kontrollieren. Unbekannte Einträge erst zuordnen oder entfernen. Die App speichert keine erfundenen Nährwerte.</p>${items.map((it,i)=>parseLine(it,i)).join('')}${preview.notes.length?`<div class="warning-box">${preview.notes.map(esc).join(' ')}</div>`:''}${preview.correctionPending?`<div class="hint-box"><strong>Welches Lebensmittel ersetzen?</strong><select class="field" id="correction-target" style="margin-top:7px">${preview.items.map((it,i)=>`<option value="${i}">${esc(it.label||'Unbekannt')} · ${n1(it.quantity)} ${esc(it.unit)}</option>`).join('')}</select><button class="secondary" style="margin-top:8px" data-action="apply-correction-target">Korrektur anwenden</button></div>`:''}<button class="link-btn" data-action="add-item">＋ Lebensmittel manuell hinzufügen</button>
- <section class="online-box"><strong>Produkt fehlt?</strong><p>Optional kostenlos in Open Food Facts suchen. Nur die Suchanfrage wird an Open Food Facts gesendet.</p><div class="online-row"><input id="online-query" class="field" placeholder="z. B. Netto Proteinriegel" aria-label="Online nach Produkt suchen"><button class="secondary" data-action="online-search" type="button">Suchen</button></div><div id="online-results"></div><small>Daten: Open Food Facts (ODbL). Produktnamen und Nährwerte prüfen.</small></section><div class="subtotal">${['kcal','p','c','f'].map((k,i)=>`<div><strong>${n(totals[k])}</strong><small>${['kcal','Protein','KH','Fett'][i]}</small></div>`).join('')}</div><div class="form-item" style="margin-top:13px"><label class="input-label" for="meal-name">Name der Mahlzeit</label><input id="meal-name" class="field" value="${esc(preview.title||'Mahlzeit')}" maxlength="90"></div><div class="row between"><button class="secondary" data-action="cancel-parse">Abbrechen</button><button class="primary" data-action="save-meal" ${!valid?'disabled':''}>${ico('check',16)} ${previewEditId?'Korrektur speichern':'Speichern'}</button></div></section>`}
+function renderPreview(){const items=preview.items;const valid=items.length>0&&items.every(x=>x.foodId&&x.quantity>0);const totals=mealTotals(items.map(x=>{const f=food(x.foodId);return f?parser.foodCalc(f,x.quantity,x.unit):{}}));return `<section class="parse-card" id="preview-card"><div class="parse-head"><h3>${ico('check',17)} ${previewEditId?'Mahlzeit korrigieren':'Mahlzeit prüfen'}</h3><span class="pill-soft ${valid?'green':'amber'}">${valid?'Bereit':'Prüfen'}</span></div>${items.map((it,i)=>parseLine(it,i)).join('')}${preview.notes.length?`<div class="warning-box">${preview.notes.map(esc).join(' ')}</div>`:''}${preview.correctionPending?`<div class="hint-box"><strong>Welches Lebensmittel ersetzen?</strong><select class="field" id="correction-target" style="margin-top:7px">${preview.items.map((it,i)=>`<option value="${i}">${esc(it.label||'Unbekannt')} · ${n1(it.quantity)} ${esc(it.unit)}</option>`).join('')}</select><button class="secondary" style="margin-top:8px" data-action="apply-correction-target">Korrektur anwenden</button></div>`:''}<button class="link-btn" data-action="add-item">＋ Lebensmittel manuell hinzufügen</button>
+ <section class="online-box"><strong>Produkt fehlt?</strong><button class="secondary" type="button" data-action="ask-chatgpt">${ico('message',16)} Mit ChatGPT prüfen</button><div class="online-row"><input id="online-query" class="field" placeholder="z. B. Netto Proteinriegel" aria-label="Online nach Produkt suchen"><button class="secondary" data-action="online-search" type="button">Suchen</button></div><div id="online-results"></div></section><div class="subtotal">${['kcal','p','c','f'].map((k,i)=>`<div><strong>${n(totals[k])}</strong><small>${['kcal','Protein','KH','Fett'][i]}</small></div>`).join('')}</div><div class="form-item" style="margin-top:13px"><label class="input-label" for="meal-name">Name der Mahlzeit</label><input id="meal-name" class="field" value="${esc(preview.title||'Mahlzeit')}" maxlength="90"></div><div class="row between"><button class="secondary" data-action="cancel-parse">Abbrechen</button><button class="primary" data-action="save-meal" ${!valid?'disabled':''}>${ico('check',16)} ${previewEditId?'Korrektur speichern':'Speichern'}</button></div></section>`}
 function renderHistory(){const ts=Object.keys(db.days),mealdates=db.meals.map(m=>m.date),weightdates=db.weights.map(w=>w.date);const dates=[...new Set([...ts,...mealdates])].sort().reverse();const weeks=chartWeeks().filter(w=>w.date<=activeDate).slice(-8).reverse();let contents='';
  if(historyMode==='food'){contents=`<section class="card" style="padding:16px"><div class="section-top" style="margin:0 0 10px"><h2>Tagesübersicht</h2><span class="micro muted">${dates.length} Tage</span></div>${dates.length?dates.map(date=>{const t=total(date),type=dayType(date),legacy=day(date).legacy;return `<div class="history-card"><div><strong>${displayDate(date)}</strong><small>${type==='Training'?'Training':type==='Restday'?'Ruhetag':'Tagtyp offen'} · ${n(t.p)} g Protein${legacy?' · Import':''}</small></div><div class="row"><div class="cal num">${n(t.kcal)}</div><button class="icon-btn" data-action="view-date" data-date="${date}">${ico('chevronright',17)}</button></div></div>`}).join(''):empty('calendar','Noch kein Verlauf','Trage deine erste Mahlzeit ein.')}</section>`}
- else if(historyMode==='weight'){const weights=weightsValid().filter(w=>w.date<=activeDate);const last=weights.at(-1),first=weights[0],change=last&&first&&last.date!==first.date?last.value-first.value:null;
- contents=`<div class="stats-grid"><div class="stat"><div class="value num">${last?n1(last.value)+' kg':'—'}</div><div class="label">Letztes Gewicht</div></div><div class="stat"><div class="value num">${change===null?'—':(change>=0?'+':'')+n1(change)+' kg'}</div><div class="label">Seit erster Messung</div></div></div><section class="card" style="margin-top:12px;padding:17px"><div class="section-top" style="margin:0 0 12px"><h2>Gewichtsverlauf</h2><button class="link-btn" data-action="weight">Eintragen +</button></div>${drawChart(weights)}<div class="data-note">Nur bestätigte Morgengewichte. Fehlende Tage bleiben leer.</div></section><section class="card" style="padding:16px;margin-top:12px"><h2 style="font-size:14px;margin:0 0 8px">Wochendurchschnitte</h2>${weeks.length?weeks.map((w,i)=>`<div class="week-row"><span>ab ${displayDate(w.date).slice(0,5)}</span><span>${n1(w.mean)} kg</span><span>${w.count} / 7</span></div>`).join(''):empty('scale','Noch keine Messungen','')}${db.weights.some(w=>w.confirmed===false)?`<div class="footnote">Unbestätigte Messungen sind von Durchschnitt und Kurve ausgeschlossen.</div>`:''}</section><section class="card" style="padding:16px;margin-top:12px"><div class="section-top" style="margin:0 0 10px"><h2>Einzelmessungen</h2></div>${[...db.weights].filter(w=>w.date<=activeDate).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,70).map(w=>`<div class="week-row" style="grid-template-columns:1fr 90px 45px"><span>${displayDate(w.date)}${w.confirmed===false?' ⚠':''}</span><span>${n1(w.value)} kg</span><button class="anchorbtn" data-action="weight-date" data-date="${esc(w.date)}">Ändern</button></div>`).join('')||empty('scale','Keine Werte','')}</section>`}
- else{contents=`<section class="card" style="padding:16px"><div class="section-top" style="margin:0 0 10px"><h2>Tanita-Messungen</h2><span class="micro muted">${db.tanita.length} Einträge</span></div>${db.tanita.length?db.tanita.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(x=>`<div class="history-card"><div><strong>${displayDate(x.date)}</strong><small>${n1(x.kfa)} % KFA · ${n1(x.smm)} kg SMM</small></div><div class="cal num">${n1(x.weight)} kg</div></div>`).join(''):empty('scale','Noch keine Tanita-Daten','Du kannst die historischen Daten über die Importdatei übernehmen.')}</section>`}
+ else if(historyMode==='weight'){
+ const weights=weightsValid().filter(w=>w.date<=activeDate),shown=filteredWeightRange(weights),last=shown.at(-1),first=shown[0];
+ const change=shown.length>1?last.value-first.value:null;
+ contents=`<div class="stats-grid"><div class="stat"><div class="value num">${weights.at(-1)?n1(weights.at(-1).value)+' kg':'—'}</div><div class="label">Letztes Gewicht</div></div><button type="button" class="stat stat-select" data-action="weight-range" aria-label="Zeitraum ändern, derzeit ${rangeLabel()}"><div class="stat-change"><span class="value num">${change===null?'—':(change>=0?'+':'')+n1(change)+' kg'}</span>${ico('chevronright',17)}</div><div class="label">${rangeLabel()} · Zeitraum wählen</div></button></div>
+ <section class="card weight-card"><div class="section-top" style="margin:0 0 12px"><h2>Gewichtsverlauf</h2><button class="link-btn" type="button" data-action="weight">Eintragen +</button></div>${drawChart(shown)}</section>
+ <section class="card weight-card"><h2 style="font-size:14px;margin:0 0 8px">Wochendurchschnitte</h2>${weeks.length?weeks.map(w=>`<div class="week-row"><span>ab ${displayDate(w.date).slice(0,5)}</span><span>${n1(w.mean)} kg</span><span>${w.count} / 7</span></div>`).join(''):empty('scale','Noch keine Messungen','')}</section>
+ <section class="card weight-card"><div class="section-top" style="margin:0 0 10px"><h2>Einzelmessungen</h2></div>${[...db.weights].filter(w=>w.date<=activeDate).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,70).map(w=>`<div class="week-row" style="grid-template-columns:1fr 90px 45px"><span>${displayDate(w.date)}${w.confirmed===false?' ⚠':''}</span><span>${n1(w.value)} kg</span><button class="anchorbtn" data-action="weight-date" data-date="${esc(w.date)}">Ändern</button></div>`).join('')||empty('scale','Keine Werte','')}</section>`;
+ }
+ else{contents=`<section class="card" style="padding:16px"><div class="section-top" style="margin:0 0 10px"><h2>Tanita-Messungen</h2><span class="micro muted">${db.tanita.length} Einträge</span></div>${db.tanita.length?db.tanita.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(x=>`<div class="history-card"><div><strong>${displayDate(x.date)}</strong><small>${n1(x.kfa)} % KFA · ${n1(x.smm)} kg SMM</small></div><div class="cal num">${n1(x.weight)} kg</div></div>`).join(''):empty('scale','Noch keine Tanita-Daten','')}</section>`}
  return `<div class="eyebrow">Deine Entwicklung</div><h1 class="page-heading">Verlauf & Analysen</h1><div class="segmented" style="margin-bottom:15px"><button data-action="history-tab" data-mode="food" class="${historyMode==='food'?'selected':''}">Ernährung</button><button data-action="history-tab" data-mode="weight" class="${historyMode==='weight'?'selected':''}">Gewicht</button><button data-action="history-tab" data-mode="tanita" class="${historyMode==='tanita'?'selected':''}">Tanita</button></div>${contents}`}
-function drawChart(weights){const pts=weights.slice(-45);if(pts.length<2)return empty('chart','Noch kein Diagramm','Mindestens zwei bestätigte Gewichte erforderlich.');const W=360,H=170,pad=20;let min=Math.min(...pts.map(x=>x.value)),max=Math.max(...pts.map(x=>x.value));if(max-min<.8){min-=.4;max+=.4}else{min-=.25;max+=.25}const minDate=Date.parse(pts[0].date+'T12:00:00Z'),maxDate=Date.parse(pts.at(-1).date+'T12:00:00Z'),range=maxDate-minDate||1;const dots=pts.map(x=>({x:pad+(Date.parse(x.date+'T12:00:00Z')-minDate)/range*(W-pad*2),y:pad+(max-x.value)/(max-min)*(H-2*pad)}));const path=dots.map((pt,i)=>`${i?'L':'M'}${pt.x.toFixed(2)},${pt.y.toFixed(2)}`).join(' ');const area=`${path} L${dots.at(-1).x.toFixed(2)},${H-pad} L${dots[0].x.toFixed(2)},${H-pad} Z`;return `<svg class="spark" viewBox="0 0 ${W} ${H+20}" role="img" aria-label="Gewichtsverlauf von ${n1(pts[0].value)} auf ${n1(pts.at(-1).value)} Kilogramm"><defs><linearGradient id="fill-w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#00b8cb" stop-opacity=".19"/><stop offset="1" stop-color="#00b8cb" stop-opacity="0"/></linearGradient></defs><path d="${area}" fill="url(#fill-w)"/><path d="${path}" fill="none" stroke="#06b5c9" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>${dots.map((pt,i)=>i===dots.length-1?`<circle cx="${pt.x}" cy="${pt.y}" r="4.3" fill="#06b5c9" stroke="white" stroke-width="2"/>`:'').join('')}<text x="5" y="12" fill="#8ba4af" font-size="10">${n1(max)}</text><text x="5" y="${H-4}" fill="#8ba4af" font-size="10">${n1(min)}</text><text x="${pad}" y="${H+13}" fill="#8ba4af" font-size="10">${displayDate(pts[0].date).slice(0,5)}</text><text x="${W-pad}" y="${H+13}" text-anchor="end" fill="#8ba4af" font-size="10">${displayDate(pts.at(-1).date).slice(0,5)}</text></svg>`}
-function renderSettings(){const s=db.settings;return `<div class="eyebrow">Dein persönlicher Bereich</div><h1 class="page-heading">Profil & Einstellungen</h1><div class="card settings-card"><h3>Deine Ziele</h3><div class="form-grid"><div class="form-item"><label class="input-label" for="goal-training">Training · kcal</label><input id="goal-training" class="field" type="number" min="500" max="10000" step="10" value="${s.training}"></div><div class="form-item"><label class="input-label" for="goal-rest">Ruhetag · kcal</label><input id="goal-rest" class="field" type="number" min="500" max="10000" step="10" value="${s.rest}"></div><div class="form-item"><label class="input-label" for="goal-p">Protein · g</label><input id="goal-p" class="field" type="number" min="0" max="500" value="${s.protein}"></div><div class="form-item"><label class="input-label" for="goal-f">Fett · g</label><input id="goal-f" class="field" type="number" min="0" max="500" value="${s.fat}"></div></div><button class="primary" data-action="save-goals">Ziele speichern</button><div class="footnote">Kohlenhydrate werden aus den Restkalorien berechnet (4 kcal/g Protein und KH, 9 kcal/g Fett).</div></div><div class="card settings-card"><h3>Persönlicher Lebensmittelkatalog</h3><p>Bereits integriert: ${getFoods().length} Produkte und deine Favoriten.</p><h3>Eigenes Lebensmittel anlegen</h3><p>Für Produkte, die der eingebaute Katalog nicht kennt. Nährwerte pro 100 g bzw. 100 ml von der Verpackung übernehmen.</p><div class="form-item"><label class="input-label" for="custom-name">Produktname</label><input id="custom-name" class="field" placeholder="z. B. Mein Granola"></div><div class="form-grid"><div class="form-item"><label class="input-label" for="custom-kcal">kcal / 100 g</label><input id="custom-kcal" class="field" inputmode="decimal"></div><div class="form-item"><label class="input-label" for="custom-p">Protein / 100 g</label><input id="custom-p" class="field" inputmode="decimal"></div><div class="form-item"><label class="input-label" for="custom-c">KH / 100 g</label><input id="custom-c" class="field" inputmode="decimal"></div><div class="form-item"><label class="input-label" for="custom-f">Fett / 100 g</label><input id="custom-f" class="field" inputmode="decimal"></div></div><button class="secondary" data-action="save-custom">＋ Produkt speichern</button>${db.customFoods.length?`<div class="divider"></div>${db.customFoods.map(f=>`<div class="week-row" style="grid-template-columns:1fr 55px 62px"><span>${esc(f.name)}</span><span>${n(f.kcal)} kcal</span><button class="anchorbtn" data-action="delete-custom" data-id="${esc(f.id)}">Löschen</button></div>`).join('')}`:''}</div><div class="card settings-card"><h3>Gelernte Standardprodukte</h3><p>Wenn du eine falsche Erkennung manuell korrigierst, bevorzugt ENFLAME künftig diese Zuordnung.</p>${Object.entries(db.learnedAliases||{}).length?Object.entries(db.learnedAliases).map(([term,id])=>`<div class="week-row" style="grid-template-columns:1fr 1fr 45px"><span>${esc(term)}</span><span>${esc(food(id)?.name||'Gelöscht')}</span><button class="anchorbtn" data-action="delete-alias" data-term="${esc(term)}">X</button></div>`).join(''):'<p>Noch keine Korrekturen gespeichert.</p>'}</div><div class="card settings-card"><h3>Deine Daten sichern</h3><div class="scroll-actions" style="margin-top:13px"><button class="primary" data-action="export">${ico('download',16)} Daten exportieren</button><button class="secondary" data-action="import">${ico('upload',16)} JSON importieren</button></div><div class="divider"></div><h3>Google Sheets</h3><div class="scroll-actions"><button class="secondary" data-action="export-sheets-weight">Gewicht als CSV</button><button class="secondary" data-action="export-sheets-food">Ernährung als CSV</button><button class="secondary" data-action="open-sheets">Google Sheets öffnen</button></div><div class="divider"></div><button class="danger-btn" data-action="reset">Alle lokalen Daten löschen</button></div><div class="footnote edition-footer">ENFLAME Nutrition Personal Edition</div>`}
+function drawChart(weights){
+ weightChartPoints=[];weightChartPointer=-1;
+ if(!weights.length)return empty('chart','Keine Gewichte im Zeitraum','');
+ const W=360,H=194,padX=18,top=31,bottom=H-22;
+ let min=Math.min(...weights.map(x=>x.value)),max=Math.max(...weights.map(x=>x.value));
+ if(max-min<.8){min-=.4;max+=.4}else{min-=.25;max+=.25}
+ const start=Date.parse(plusDays(activeDate,-Number(weightRange)+1)+'T12:00:00Z');
+ const finish=Date.parse(activeDate+'T12:00:00Z');const span=Math.max(1,finish-start);
+ const points=weights.map(w=>({date:w.date,value:w.value,x:padX+(Date.parse(w.date+'T12:00:00Z')-start)/span*(W-padX*2),y:top+(max-w.value)/(max-min)*(bottom-top)}));
+ weightChartPoints=points;
+ const path=points.map((p,i)=>`${i?'L':'M'}${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' ');
+ const area=`${path} L${points.at(-1).x.toFixed(2)},${bottom} L${points[0].x.toFixed(2)},${bottom} Z`;
+ const line=points.length>1?`<path d="${area}" fill="url(#enflame-weight-area)"/><path d="${path}" fill="none" stroke="#06b5c9" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>`:'';
+ return `<div class="weight-chart-wrap" id="weight-chart-wrap"><div id="weight-tooltip" class="weight-chart-tooltip" role="status" aria-live="polite" hidden></div><svg id="weight-chart-svg" class="spark weight-chart" data-weight-chart="true" viewBox="0 0 ${W} ${H+16}" role="img" tabindex="0" aria-label="Gewichtsverlauf für ${rangeLabel()}, Messpunkt berühren oder mit Pfeiltasten auswählen"><defs><linearGradient id="enflame-weight-area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#00b8cb" stop-opacity=".19"/><stop offset="1" stop-color="#00b8cb" stop-opacity="0"/></linearGradient></defs>${line}<line id="weight-cursor" x1="0" x2="0" y1="${top}" y2="${bottom}" stroke="#0b9ab2" stroke-width="1" stroke-dasharray="3 4" visibility="hidden"/><circle id="weight-focus-dot" cx="0" cy="0" r="6" fill="#06b5c9" stroke="white" stroke-width="2" visibility="hidden"/>${points.length===1?`<circle cx="${points[0].x}" cy="${points[0].y}" r="5" fill="#06b5c9"/>`:`<circle cx="${points.at(-1).x}" cy="${points.at(-1).y}" r="4.3" fill="#06b5c9" stroke="white" stroke-width="2"/>`}<text x="3" y="17" fill="#8ba4af" font-size="10">${n1(max)}</text><text x="3" y="${bottom+6}" fill="#8ba4af" font-size="10">${n1(min)}</text><text x="${padX}" y="${H+10}" fill="#8ba4af" font-size="10">${displayDate(plusDays(activeDate,-Number(weightRange)+1)).slice(0,5)}</text><text x="${W-padX}" y="${H+10}" text-anchor="end" fill="#8ba4af" font-size="10">${displayDate(activeDate).slice(0,5)}</text><rect x="0" y="0" width="${W}" height="${H}" fill="transparent"/></svg></div>`;
+}
+function showWeightPoint(index){
+ const point=weightChartPoints[index],svg=document.getElementById('weight-chart-svg'),tip=document.getElementById('weight-tooltip');
+ if(!point||!svg||!tip)return;
+ weightChartPointer=index;
+ tip.hidden=false;tip.textContent=`${displayDate(point.date)} · ${n1(point.value)} kg`;
+ const bounds=svg.getBoundingClientRect(),wrap=svg.parentElement.getBoundingClientRect();
+ const left=bounds.left-wrap.left+(point.x/360)*bounds.width;
+ tip.style.left=`${Math.max(64,Math.min(wrap.width-64,left))}px`;
+ const cursor=svg.querySelector('#weight-cursor'),dot=svg.querySelector('#weight-focus-dot');
+ cursor.setAttribute('x1',point.x);cursor.setAttribute('x2',point.x);cursor.setAttribute('visibility','visible');
+ dot.setAttribute('cx',point.x);dot.setAttribute('cy',point.y);dot.setAttribute('visibility','visible');
+}
+function hideWeightPoint(){
+ weightChartPointer=-1;
+ const tip=document.getElementById('weight-tooltip');if(tip)tip.hidden=true;
+ const svg=document.getElementById('weight-chart-svg');
+ svg?.querySelector('#weight-cursor')?.setAttribute('visibility','hidden');svg?.querySelector('#weight-focus-dot')?.setAttribute('visibility','hidden');
+}
+function nearestWeightPoint(clientX){
+ const svg=document.getElementById('weight-chart-svg');if(!svg||!weightChartPoints.length)return;
+ const rect=svg.getBoundingClientRect();const x=(clientX-rect.left)/rect.width*360;
+ let best=0;for(let i=1;i<weightChartPoints.length;i++)if(Math.abs(weightChartPoints[i].x-x)<Math.abs(weightChartPoints[best].x-x))best=i;
+ showWeightPoint(best);
+}
+function showWeightRange(){
+ openModal('Zeitraum auswählen',`<div class="range-options">${WEIGHT_RANGES.map(r=>`<button type="button" class="range-option ${String(r.days)===weightRange?'selected':''}" data-modal="set-weight-range" data-range="${r.days}" aria-pressed="${String(r.days)===weightRange}">${r.label}${String(r.days)===weightRange?ico('check',18):''}</button>`).join('')}</div>`);
+}
+function renderSettings(){const s=db.settings;return `<div class="eyebrow">Dein persönlicher Bereich</div><h1 class="page-heading">Profil & Einstellungen</h1><div class="card settings-card"><h3>Deine Ziele</h3><div class="form-grid"><div class="form-item"><label class="input-label" for="goal-training">Training · kcal</label><input id="goal-training" class="field" type="number" min="500" max="10000" step="10" value="${s.training}"></div><div class="form-item"><label class="input-label" for="goal-rest">Ruhetag · kcal</label><input id="goal-rest" class="field" type="number" min="500" max="10000" step="10" value="${s.rest}"></div><div class="form-item"><label class="input-label" for="goal-p">Protein · g</label><input id="goal-p" class="field" type="number" min="0" max="500" value="${s.protein}"></div><div class="form-item"><label class="input-label" for="goal-f">Fett · g</label><input id="goal-f" class="field" type="number" min="0" max="500" value="${s.fat}"></div></div><button class="primary" data-action="save-goals">Ziele speichern</button></div><div class="card settings-card"><h3>Persönlicher Lebensmittelkatalog</h3><p>Bereits integriert: ${getFoods().length} Produkte und deine Favoriten.</p><h3>Eigenes Lebensmittel anlegen</h3><div class="form-item"><label class="input-label" for="custom-name">Produktname</label><input id="custom-name" class="field" placeholder="z. B. Mein Granola"></div><div class="form-grid"><div class="form-item"><label class="input-label" for="custom-kcal">kcal / 100 g</label><input id="custom-kcal" class="field" inputmode="decimal"></div><div class="form-item"><label class="input-label" for="custom-p">Protein / 100 g</label><input id="custom-p" class="field" inputmode="decimal"></div><div class="form-item"><label class="input-label" for="custom-c">KH / 100 g</label><input id="custom-c" class="field" inputmode="decimal"></div><div class="form-item"><label class="input-label" for="custom-f">Fett / 100 g</label><input id="custom-f" class="field" inputmode="decimal"></div></div><button class="secondary" data-action="save-custom">＋ Produkt speichern</button>${db.customFoods.length?`<div class="divider"></div>${db.customFoods.map(f=>`<div class="week-row" style="grid-template-columns:1fr 55px 62px"><span>${esc(f.name)}</span><span>${n(f.kcal)} kcal</span><button class="anchorbtn" data-action="delete-custom" data-id="${esc(f.id)}">Löschen</button></div>`).join('')}`:''}</div><div class="card settings-card"><h3>Gelernte Standardprodukte</h3><p>Wenn du eine falsche Erkennung manuell korrigierst, bevorzugt ENFLAME künftig diese Zuordnung.</p>${Object.entries(db.learnedAliases||{}).length?Object.entries(db.learnedAliases).map(([term,id])=>`<div class="week-row" style="grid-template-columns:1fr 1fr 45px"><span>${esc(term)}</span><span>${esc(food(id)?.name||'Gelöscht')}</span><button class="anchorbtn" data-action="delete-alias" data-term="${esc(term)}">X</button></div>`).join(''):'<p>Noch keine Korrekturen gespeichert.</p>'}</div><div class="card settings-card"><h3>Deine Daten sichern</h3><div class="scroll-actions" style="margin-top:13px"><button class="primary" data-action="export">${ico('download',16)} Daten exportieren</button><button class="secondary" data-action="import">${ico('upload',16)} JSON importieren</button></div><div class="divider"></div><h3>Google Sheets</h3><div class="scroll-actions"><button class="secondary" data-action="export-sheets-weight">Gewicht als CSV</button><button class="secondary" data-action="export-sheets-food">Ernährung als CSV</button><button class="secondary" data-action="open-sheets">Google Sheets öffnen</button></div><div class="divider"></div><button class="danger-btn" data-action="reset">Alle lokalen Daten löschen</button></div><div class="footnote edition-footer">ENFLAME Nutrition Personal Edition</div>`}
 function render(){view.innerHTML=tab==='today'?renderToday():tab==='chat'?renderChat():tab==='history'?renderHistory():renderSettings();document.querySelectorAll('.nav-btn').forEach(el=>{el.classList.toggle('active',el.dataset.nav===tab)})}
 function nav(t){tab=t;render();view.scrollTop=0;window.scrollTo({top:0,behavior:'instant'})}
 function openModal(title,body){modalRoot.innerHTML=`<div class="modal-backdrop" data-dismiss="true"><section class="modal-panel" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="modal-head"><h2>${esc(title)}</h2><button class="modal-close" data-modal="close" aria-label="Schließen">✕</button></div>${body}</section></div>`;document.body.style.overflow='hidden'}
@@ -143,6 +202,27 @@ function addOnlineFood(index){const f=onlineResults[index];if(!f)return;
 }
 // Import a ChatGPT-verified per-ingredient JSON into a review preview, never directly into the log.
 // This is an explicit clipboard transfer, not account/session synchronization and no API call is made.
+function makeChatGptRequest(){
+ const input=document.getElementById('chat-input')?.value?.trim();
+ const original=(input||previewText||'').trim();
+ const unresolved=(preview?.items||[]).filter(x=>!x.foodId).map(x=>`${x.quantity} ${x.unit} ${x.label}`).join('; ');
+ const request=original||unresolved;
+ if(!request){toast('Bitte zuerst die Mahlzeit diktieren.');return null}
+ return `Bitte werte meine folgende ENFLAME-Ernährungseingabe aus und erstelle eine importierbare JSON-Antwort. Korrigiere erkannte Diktatfehler und Füllwörter, aber erfinde keine konkreten Produktdaten. Wenn unklar, kennzeichne die Nährwerte als Schätzung im Namen. Verwende ausschließlich das Schema {"schema":"enflame-meal-v1","date":"YYYY-MM-DD","title":"Mahlzeit","items":[{"name":"Lebensmittelname","quantity":100,"unit":"g","kcal":100,"protein":10,"carbs":10,"fat":2}]}. Alle Nährwerte pro tatsächlich gegessener Menge. Kein weiterer Text oder Markdown, nur JSON. Datum: ${activeDate}. Meine Eingabe: ${request}${unresolved?' / Unklar: '+unresolved:''}`;
+}
+function askChatGpt(){
+ const prompt=makeChatGptRequest();if(!prompt)return;
+ // Open synchronously from click to avoid Safari popup-blocking.
+ const dest=window.open('https://chatgpt.com/','_blank','noopener,noreferrer');
+ if(navigator.clipboard&&navigator.clipboard.writeText){
+  navigator.clipboard.writeText(prompt).then(()=>toast('Anfrage kopiert. In ChatGPT einfügen.'),()=>showChatPrompt(prompt));
+ }else showChatPrompt(prompt);
+ if(!dest)toast('Anfrage kopieren und ChatGPT separat öffnen.');
+}
+function showChatPrompt(prompt){
+ openModal('Anfrage für ChatGPT',`<textarea class="field" rows="8" id="bridge-fallback-text" readonly>${esc(prompt)}</textarea><button class="primary" data-modal="bridge-copy">Text markieren / kopieren</button>`);
+ const field=document.getElementById('bridge-fallback-text');if(field){field.focus();field.select()}
+}
 function parseChatGptPayload(text){
  let raw=String(text||'').trim();
  raw=raw.replace(/^```(?:json)?\s*/i,'').replace(/\s*```\s*$/,'').trim();
@@ -266,7 +346,7 @@ function mergeData(old,imp){const merged=structuredClone(old);for(const [date,dd
  const tt=new Map((imp.tanita||[]).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x.date||'')).map(x=>[x.date,x]));for(const x of merged.tanita)tt.set(x.date,x);merged.tanita=[...tt.values()].sort((a,b)=>a.date.localeCompare(b.date));
  const ff=new Map((imp.customFoods||[]).filter(x=>x.id&&x.name).map(x=>[x.id,x]));for(const x of merged.customFoods)ff.set(x.id,x);merged.customFoods=[...ff.values()];merged.learnedAliases={...(imp.learnedAliases||{}),...(old.learnedAliases||{})};return merged}
 function setType(type){db.days[activeDate]={...day(),type};save();closeModal();render();toast(type==='Training'?'Trainingstag gespeichert.':'Ruhetag gespeichert.')}
-function modalEvent(a,btn){if(a==='close'){closeModal();return}if(a==='set-type'){setType(btn.dataset.type);return}if(a==='save-weight'){const val=toNum(document.getElementById('weight-input').value);if(!Number.isFinite(val)||val<30||val>400){toast('Bitte ein realistisches Gewicht (30–400 kg) eingeben.');return}const note=document.getElementById('weight-note').value.slice(0,120),idx=db.weights.findIndex(w=>w.date===weightDate);const w={date:weightDate,value:val,confirmed:true,note};if(idx>=0)db.weights[idx]=w;else db.weights.push(w);save();closeModal();render();toast('Morgengewicht gespeichert.');return}
+function modalEvent(a,btn){if(a==='close'){closeModal();return}if(a==='set-weight-range'){changeWeightRange(btn.dataset.range);return}if(a==='bridge-copy'){const field=document.getElementById('bridge-fallback-text');field?.focus();field?.select();return}if(a==='set-type'){setType(btn.dataset.type);return}if(a==='save-weight'){const val=toNum(document.getElementById('weight-input').value);if(!Number.isFinite(val)||val<30||val>400){toast('Bitte ein realistisches Gewicht (30–400 kg) eingeben.');return}const note=document.getElementById('weight-note').value.slice(0,120),idx=db.weights.findIndex(w=>w.date===weightDate);const w={date:weightDate,value:val,confirmed:true,note};if(idx>=0)db.weights[idx]=w;else db.weights.push(w);save();closeModal();render();toast('Morgengewicht gespeichert.');return}
  if(a==='delete-weight'){if(!confirm('Diese Gewichtsmessung wirklich löschen?'))return;db.weights=db.weights.filter(w=>w.date!==weightDate);save();closeModal();render();return}
  if(a==='save-edit'){const title=document.getElementById('edit-meal-title').value.trim().slice(0,90);if(!editDraft.items.length||editDraft.items.some(x=>!x.foodId||!x.quantity||x.quantity<=0)){toast('Mindestens ein gültiges Lebensmittel erforderlich.');return}const idx=db.meals.findIndex(m=>m.id===editMealId);if(idx>=0){db.meals[idx]={...editDraft,title:title||'Mahlzeit',items:recalcItems(editDraft.items)};for(const x of editDraft.pendingLearn||[]){const f=food(x.foodId);if(f&&confirm(`„${x.term}“ künftig als „${f.name}“ merken?`))db.learnedAliases[parser.norm(x.term)]=x.foodId}save()}closeModal();render();toast('Mahlzeit aktualisiert.');return}
  if(a==='delete-meal'){if(!confirm('Diese Mahlzeit wirklich löschen?'))return;db.meals=db.meals.filter(m=>m.id!==editMealId);save();closeModal();render();toast('Mahlzeit gelöscht.');return}
@@ -276,7 +356,7 @@ function modalEvent(a,btn){if(a==='close'){closeModal();return}if(a==='set-type'
 view.addEventListener('click',event=>{const choice=event.target.closest('[data-food-choice]');if(choice){pickFood(choice);return}const btn=event.target.closest('[data-action]');if(!btn)return;const a=btn.dataset.action;
  if(a==='date-prev'||a==='date-next'){activeDate=plusDays(activeDate,a==='date-prev'?-1:1);preview=null;render();return}
  if(a==='day-type'){showDayType();return}if(a==='chat'){nav('chat');return}if(a==='settings'){nav('settings');return}if(a==='weight'){showWeight();return}if(a==='weight-date'){showWeight(btn.dataset.date);return}
- if(a==='paste-chatgpt'){(async()=>{try{const content=await navigator.clipboard.readText();const ta=document.getElementById('chatgpt-import-input');if(ta){ta.value=content;toast('Eingefügt. Jetzt „Mahlzeit prüfen“ antippen.')}}catch(e){toast('Zwischenablage-Zugriff nicht erlaubt. Bitte Textfeld antippen und manuell einfügen.')}})();return}if(a==='import-chatgpt'){importChatGptMeal();return}if(a==='online-search'){onlineSearch();return}if(a==='online-add'){addOnlineFood(Number(btn.dataset.index));return}if(a==='parse'){doParse();return}if(a==='apply-correction-target'){const ix=Number(document.getElementById('correction-target')?.value),replacement=preview?.correctionPending?.replacement;if(preview&&replacement&&Number.isInteger(ix)&&preview.items[ix]){const old=preview.items[ix];preview.pendingLearn??=[];preview.pendingLearn.push({term:old.label,foodId:replacement.foodId});preview.items[ix]={...replacement,correctedFrom:old.label};preview.notes=['Manuelle Zuordnung der Sprachkorrektur – bitte prüfen.'];preview.correctionPending=null;rerenderPreview();}return}if(a==='cancel-parse'){preview=null;previewText='';previewEditId=null;pendingChatFoods=[];render();return}if(a==='save-meal'){saveMeal();return}if(a==='edit-meal'){showEditMeal(btn.dataset.id);return}if(a==='edit-legacy'){showLegacy();return}
+ if(a==='weight-range'){showWeightRange();return}if(a==='ask-chatgpt'){askChatGpt();return}if(a==='paste-chatgpt'){(async()=>{try{const content=await navigator.clipboard.readText();const ta=document.getElementById('chatgpt-import-input');if(ta){ta.value=content;toast('Eingefügt. Jetzt „Mahlzeit prüfen“ antippen.')}}catch(e){toast('Zwischenablage-Zugriff nicht erlaubt. Bitte Textfeld antippen und manuell einfügen.')}})();return}if(a==='import-chatgpt'){importChatGptMeal();return}if(a==='online-search'){onlineSearch();return}if(a==='online-add'){addOnlineFood(Number(btn.dataset.index));return}if(a==='parse'){doParse();return}if(a==='apply-correction-target'){const ix=Number(document.getElementById('correction-target')?.value),replacement=preview?.correctionPending?.replacement;if(preview&&replacement&&Number.isInteger(ix)&&preview.items[ix]){const old=preview.items[ix];preview.pendingLearn??=[];preview.pendingLearn.push({term:old.label,foodId:replacement.foodId});preview.items[ix]={...replacement,correctedFrom:old.label};preview.notes=['Manuelle Zuordnung der Sprachkorrektur – bitte prüfen.'];preview.correctionPending=null;rerenderPreview();}return}if(a==='cancel-parse'){preview=null;previewText='';previewEditId=null;pendingChatFoods=[];render();return}if(a==='save-meal'){saveMeal();return}if(a==='edit-meal'){showEditMeal(btn.dataset.id);return}if(a==='edit-legacy'){showLegacy();return}
  if(a==='remove-item'){preview.items.splice(+btn.dataset.index,1);rerenderPreview();return}if(a==='add-item'){preview.items.push({foodId:'',quantity:100,unit:'g',label:'Neues Lebensmittel',unknown:true});rerenderPreview();focusLastFoodSearch('preview');return}
  if(a==='history-tab'){historyMode=btn.dataset.mode;render();return}if(a==='view-date'){activeDate=btn.dataset.date;nav('today');return}
  if(a==='save-goals'){const vals={training:Number(document.getElementById('goal-training').value),rest:Number(document.getElementById('goal-rest').value),protein:Number(document.getElementById('goal-p').value),fat:Number(document.getElementById('goal-f').value)};if(!Object.values(vals).every(Number.isFinite)||vals.training<500||vals.training>10000||vals.rest<500||vals.rest>10000||vals.protein<0||vals.fat<0||Math.min(vals.training,vals.rest)<vals.protein*4+vals.fat*9){toast('Bitte Ziele und Makros prüfen.');return}Object.assign(db.settings,vals);save();render();toast('Ziele gespeichert.');return}
@@ -302,7 +382,16 @@ modalRoot.addEventListener('click',event=>{const btn=event.target.closest('[data
 
 // iPhone/Safari can swallow the first tap while the keyboard is open.
 // Trigger buttons on touch pointer-down so actions like "Auswerten" always respond immediately.
-let fastTapAt=0;
+let fastTapAt=0,fastTapRecord=null;
+// A synthetic click on pointerdown must suppress the later native touch click.
+// Otherwise one tap can unintentionally save a meal twice.
+document.addEventListener('click',event=>{
+ if(!event.isTrusted||!fastTapRecord)return;
+ const elapsed=Date.now()-fastTapRecord.time;
+ if(elapsed>0&&elapsed<380&&(!('pointerId' in event)||event.pointerId===fastTapRecord.pointerId)){
+  event.preventDefault();event.stopImmediatePropagation();fastTapRecord=null;
+ }
+},true);
 function enableFastTap(root){
  if(!root)return;
  root.addEventListener('pointerdown',event=>{
@@ -312,6 +401,7 @@ function enableFastTap(root){
   const now=Date.now();
   if(now-fastTapAt<320)return;
   fastTapAt=now;
+  fastTapRecord={time:now,pointerId:event.pointerId};
   event.preventDefault();
   target.click();
  },{passive:false});
@@ -340,35 +430,56 @@ view.addEventListener('touchend',e=>{
  if(next<0||next>=NAV_ORDER.length)return;
  preview=null;previewEditId=null;nav(NAV_ORDER[next]);
 },{passive:true});
+// The weight graph is a read-only pointer surface; touches never edit measurements.
+view.addEventListener('pointerdown',e=>{
+ const svg=e.target.closest('[data-weight-chart]');if(!svg)return;
+ nearestWeightPoint(e.clientX);
+ if(e.pointerType==='mouse')return;
+ try{svg.setPointerCapture(e.pointerId)}catch(err){}
+});
+view.addEventListener('pointermove',e=>{
+ if(!e.target.closest('[data-weight-chart]')||e.buttons===0&&e.pointerType!=='touch')return;
+ if(e.pointerType==='touch'&&weightChartPointer<0)return;
+ nearestWeightPoint(e.clientX);
+});
+view.addEventListener('pointerup',e=>{if(e.target.closest('[data-weight-chart]')){nearestWeightPoint(e.clientX);setTimeout(hideWeightPoint,1800)}});
+view.addEventListener('pointercancel',e=>{if(e.target.closest('[data-weight-chart]'))hideWeightPoint()});
+view.addEventListener('keydown',e=>{
+ if(!e.target.matches('[data-weight-chart]')||!['ArrowLeft','ArrowRight','Escape'].includes(e.key))return;
+ e.preventDefault();if(e.key==='Escape'){hideWeightPoint();return}
+ showWeightPoint(Math.max(0,Math.min(weightChartPoints.length-1,weightChartPointer+(e.key==='ArrowRight'?1:-1))));
+});
 document.getElementById('profile-shortcut').addEventListener('click',()=>nav('settings'));
 document.getElementById('import-file').addEventListener('change',async function(){const file=this.files?.[0];this.value='';if(!file)return;if(file.size>5*1024*1024){toast('Importdatei ist zu groß.');return}try{const imp=JSON.parse(await file.text());if(imp.schema!=='enflame-nutrition'||imp.version!==1||!imp.days||!Array.isArray(imp.weights)||!Array.isArray(imp.meals)){toast('Ungültige ENFLAME-Importdatei.');return}const merged=mergeData(db,imp);if(!confirm('Die importierten Daten werden mit den bestehenden lokalen Einträgen zusammengeführt. Fortfahren?'))return;db=merged;save();nav('today');toast(`Import erfolgreich: ${db.weights.length} Gewichte, ${Object.keys(db.days).length} Tagesprotokolle.`)}catch(err){console.error(err);toast('Die JSON-Datei konnte nicht gelesen werden.')}});
 document.addEventListener('focusin',e=>{if(e.target.matches('[data-preview-search],[data-edit-search]'))updateFoodSearch(e.target)});
 document.addEventListener('click',e=>{if(!e.target.closest('.food-picker'))hideFoodSearch()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){hideFoodSearch();closeModal()}if((e.metaKey||e.ctrlKey)&&e.key==='Enter'&&document.activeElement?.id==='chat-input'){e.preventDefault();doParse()}});
-// Fit the visible iPhone viewport when the virtual keyboard opens; keep nav and tap controls reachable.
-if(window.visualViewport){
- let viewportRaf=0;
- function syncViewport(){cancelAnimationFrame(viewportRaf);viewportRaf=requestAnimationFrame(()=>{
-  if(window.innerWidth<=800&&window.visualViewport.height>200){
-   document.documentElement.style.setProperty('--enflame-viewport-height',Math.round(window.visualViewport.height)+'px');
-  }else document.documentElement.style.removeProperty('--enflame-viewport-height');
- });}
- window.visualViewport.addEventListener('resize',syncViewport,{passive:true});
- window.addEventListener('resize',syncViewport,{passive:true});syncViewport();
+// Keep the app stable while Apple's dictation/keyboard changes viewport height repeatedly.
+// A settled measurement avoids the rhythmic bouncing caused by per-frame height writes.
+let viewportSettleTimer=null,keyboardState=false,initialViewportHeight=Math.max(window.innerHeight,window.visualViewport?.height||0);
+function syncKeyboardLayout(){
+ if(window.innerWidth>800)return;
+ const focus=document.activeElement;
+ const field=focus&&focus.matches('input:not([type=checkbox]),textarea,select');
+ const current=window.visualViewport?.height||window.innerHeight;
+ const open=Boolean(field);
+ document.body.classList.toggle('keyboard-open',open);
+ if(open!==keyboardState)keyboardState=open;
+ clearTimeout(viewportSettleTimer);
+ viewportSettleTimer=setTimeout(()=>{
+  const height=Math.round(window.visualViewport?.height||window.innerHeight);
+  if(open&&current<initialViewportHeight-105&&height>240)document.documentElement.style.setProperty('--enflame-viewport-height',height+'px');
+  else document.documentElement.style.removeProperty('--enflame-viewport-height');
+ },280);
 }
-document.addEventListener('dblclick',e=>{e.preventDefault();},{passive:false});
-document.addEventListener('gesturestart',e=>{e.preventDefault();},{passive:false});
-let lastTouchEnd=0;
-document.addEventListener('touchend',e=>{
- const now=Date.now();
- if(now-lastTouchEnd<280&&!e.target.closest('input,textarea,select'))e.preventDefault();
- lastTouchEnd=now;
-},{passive:false});
-document.addEventListener('focusin',e=>{
- if(e.target.matches('#chat-input'))setTimeout(()=>e.target.scrollIntoView({block:'center',behavior:'smooth'}),120);
-});
-
-if('serviceWorker'in navigator&&location.protocol.startsWith('http'))window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=3.4.0').catch(e=>console.warn('Offline-Serviceworker nicht aktiviert',e)));
+function scheduleKeyboardSync(){syncKeyboardLayout()}
+window.visualViewport?.addEventListener('resize',scheduleKeyboardSync,{passive:true});
+window.visualViewport?.addEventListener('scroll',scheduleKeyboardSync,{passive:true});
+window.addEventListener('resize',()=>{if(!document.body.classList.contains('keyboard-open'))initialViewportHeight=Math.max(initialViewportHeight,window.innerHeight);scheduleKeyboardSync()},{passive:true});
+document.addEventListener('focusin',()=>setTimeout(syncKeyboardLayout,100));
+document.addEventListener('focusout',()=>setTimeout(syncKeyboardLayout,350));
+// Do not force scrollIntoView on focus. iOS handles input visibility itself.
+if('serviceWorker'in navigator&&location.protocol.startsWith('http'))window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=3.5.0').catch(e=>console.warn('Offline-Serviceworker nicht aktiviert',e)));
 render();
 window.ENFLAME_DEV={getState:()=>structuredClone(db),setDate:(x)=>{activeDate=x;render()},parse:(x)=>parser.parse(x,getFoods()),catalog:()=>getFoods(),parseChatGptPayload};
 })();
