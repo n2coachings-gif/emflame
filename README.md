@@ -1,27 +1,19 @@
-# ENFLAME Nutrition – Personal Edition v3.5
+# ENFLAME Nutrition – Personal Edition v3.6
 
-Kostenlose Progressive Web App (PWA) für persönliches Ernährungstracking und Gewichtsverlauf. Keine OpenAI-API und kein kostenpflichtiger Server erforderlich.
+Dieses Update baut auf ENFLAME v3.5 auf und erhält die lokale Datenbank (`localStorage`-Schlüssel `enflame_personal_v1`, Schema v1).
 
-## Neu in v3.5
+## Korrekturen
 
-- **Gewichtszeiträume:** Per Tipp auf die Gewichtsdifferenz zwischen 1 Woche, 2 Wochen, 1 Monat, 3 Monaten, 6 Monaten und 12 Monaten wechseln. Die Differenz bezieht sich auf den gewählten Zeitraum.
-- **Messpunkte prüfen:** Gewichtskurve berühren und gedrückt halten oder den Finger bewegen. Datum und Gewicht erscheinen direkt über der Kurve. Mit Tastaturfokus sind Pfeiltasten möglich.
-- **Stabilere iPhone-Tastatur:** Die Ansicht reagiert erst nach einer kurzen Beruhigungsphase auf eine veränderte Tastaturhöhe. Während des Schreibens wird die untere Navigation ausgeblendet. Kein automatisches Scrollen bei Fokus.
-- **Kalorien-Karte:** Zielanzeige vertikal überarbeitet.
-- **ChatGPT-Brücke:** Unter **Erfassen → Mit ChatGPT prüfen / übernehmen** auf **In ChatGPT prüfen** tippen. ENFLAME kopiert eine vorbereitete Anfrage und öffnet ChatGPT. Die Antwort muss als `enflame-meal-v1`-JSON zurückkommen. Über **Antwort einfügen → Mahlzeit prüfen** kontrollieren und speichern. Unklare Lebensmittel können auch aus der Mahlzeitenvorschau an ChatGPT übergeben werden. Keine automatische Chat-Synchronisierung.
-- Technische Erklärungen und der Hinweis unter der Gewichtskurve wurden entfernt.
+- **iPhone-Tastatur:** Keine wiederholten Änderungen mehr an `--enflame-viewport-height` oder Scrollpositionen. Die Layout-Höhe ist fixiert (`100svh`). Die Texteingabe befindet sich direkt am Anfang des Tabs „Erfassen“, sodass iOS sie beim Diktieren nicht erst nach oben holen muss. Die Navigation wird beim Bearbeiten eines Felds ausgeblendet und danach eingeblendet. Das muss am echten iPhone getestet werden; WebKit lässt sich im Desktop-Browser nicht vollständig simulieren.
+- **ChatGPT-App statt Browser:** ENFLAME bereitet auch bei leerem Mahlzeitenfeld eine vollständige Anweisung vor und versucht sie in die Zwischenablage zu kopieren. Ein zweiter expliziter Tipp öffnet mit `chatgpt://` die installierte ChatGPT-App, sofern iOS diesen App-Link zulässt. Wenn iOS ihn blockiert, ChatGPT manuell per App-Icon starten und den vorbereiteten Prompt einfügen. Es gibt keine automatische Synchronisierung oder offiziell unterstützte Garantie für die App-Öffnung aus einer PWA.
+- **Korrektes Antwortformat:** Der Auftrag enthält das Schema `enflame-meal-v1` mit Datum, Lebensmitteln, Menge in g/ml und Nährwerten je Portion. Du kannst direkt in ChatGPT nach dem Einfügen diktieren. Die App importiert erst nach Prüfung; sie speichert die Antwort nicht automatisch.
+- **Einfachere Rückübertragung:** „Antwort einfügen“ zeigt erst dann das JSON-Eingabefeld und versucht die Zwischenablage auszulesen (ggf. iOS-Einfügegenehmigung). Ansonsten manuell einfügen. Die bestehende Prüfansicht und Gewichtsgraphen bleiben erhalten.
 
-## Installation / Update
+## Installation
 
-1. Auf dem iPhone **Profil → Daten exportieren** ausführen und die private JSON-Datei sicher aufbewahren.
-2. Inhalt dieses ZIP-Archivs in das bisherige GitHub-Pages-Repository `emflame` hochladen, **inklusive `icons/`-Ordner**. Gleichnamige Dateien überschreiben.
-3. GitHub Pages weiter mit `main` und `/(root)` betreiben.
-4. Safari / Home-Bildschirm-App neu öffnen. Oben erscheint **v3.5**.
-5. **Nicht** die Safari-Website-Daten löschen: Mahlzeiten, Gewichte und Favoriten liegen im lokalen Speicher dieser Website.
+1. Auf dem iPhone **Profil → Daten exportieren** und ein sicheres Backup erstellen.
+2. Alle Dateien des ZIP-Inhalts samt `icons/` in dein bestehendes GitHub-Pages-Repository `emflame` hochladen und Dateien mit gleichem Namen ersetzen.
+3. Website/Home-Bildschirm-App neu öffnen. Oben muss **v3.6** stehen.
+4. Keine Website-Daten löschen: Mahlzeiten, Gewichte und Favoriten sind nur auf diesem Gerät im Browserspeicher abgelegt.
 
-## Technisches
-
-- Gleicher `localStorage`-Schlüssel (`enflame_personal_v1`) und gleiches Schema wie ältere Versionen – kein automatisches Zurücksetzen.
-- Neuer Service-Worker-Cache (`enflame-nutrition-v3.5.0`) zum Neuladen aktualisierter Assets.
-- Umfangreiche Tests sind möglich im Headless-Chromium. Ein realer iOS-Safari-Test ist trotzdem erforderlich, da Apple's Tastaturverhalten nicht vollständig simuliert werden kann.
-- Die Datenquelle Open Food Facts kann fehlerhafte Produktangaben enthalten; Hersteller- und Verpackungswerte haben Vorrang. Unklare Lebensmittel müssen vor dem Speichern geprüft werden.
+**Hinweise:** `chatgpt://` ist ein nicht offiziell garantierter Deep-Link. Die Zwischenablage benötigt je nach iOS-Version eine Berechtigung. Die PWA kann die ChatGPT-App nicht zwingen, einen Prompt automatisch einzusetzen oder abzuschicken. Die manuelle Einfügeaktion bleibt notwendig.

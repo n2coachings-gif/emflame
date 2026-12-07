@@ -127,3 +127,32 @@ html,body{overscroll-behavior:none}
   body.keyboard-open .app-shell,body.keyboard-open .app-phone{height:var(--enflame-viewport-height,100svh)}
   .cal-top>.pill{transform:translateY(5px)}
 }
+
+
+/* ENFLAME 3.6: rebuilt iPhone dictation layout without VisualViewport height writes */
+@media (max-width:800px){
+  html,body{height:100%;overflow:hidden;-webkit-overflow-scrolling:auto}
+  .app-shell,.app-phone{
+    height:100svh!important;
+    min-height:0!important;
+    max-height:100svh!important;
+    overflow:hidden!important;
+  }
+  .view{min-height:0;flex:1 1 auto;overflow-y:auto;scroll-behavior:auto;scroll-padding-bottom:16px;}
+  .chat-composer{position:relative!important;bottom:auto!important;z-index:auto!important;box-shadow:none;margin:6px 0 14px;}
+  .chat-composer textarea{font-size:16px!important;min-height:92px;max-height:34svh;resize:none;}
+  .chat-list{min-height:0;margin:15px 0;}
+  body.keyboard-open .bottom-nav{display:none!important;}
+  body.keyboard-open .chat-list{display:none;}
+  body.keyboard-open .app-shell, body.keyboard-open .app-phone{height:100svh!important;max-height:100svh!important;}
+  body.keyboard-open .view{padding-bottom:22px;scroll-padding-bottom:16px;}
+}
+.chatgpt-import .chatgpt-actions{margin-top:8px}
+.bridge-import-panel[hidden]{display:none!important}
+.bridge-import-panel textarea{font-size:16px!important;margin:6px 0 10px;min-height:120px}
+.bridge-import-panel .row{justify-content:flex-end}
+.bridge-launch-actions{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
+.bridge-native-link{display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;min-height:48px}
+.bridge-steps{font-size:13px;line-height:1.75;color:#345765}
+.bridge-prompt-preview{font-size:13px!important;line-height:1.5;height:96px;max-height:120px;resize:none}
+.bridge-fallback-note{font-size:12px;color:#6b8996;line-height:1.55}
