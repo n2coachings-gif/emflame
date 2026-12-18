@@ -156,3 +156,22 @@ html,body{overscroll-behavior:none}
 .bridge-steps{font-size:13px;line-height:1.75;color:#345765}
 .bridge-prompt-preview{font-size:13px!important;line-height:1.5;height:96px;max-height:120px;resize:none}
 .bridge-fallback-note{font-size:12px;color:#6b8996;line-height:1.55}
+
+/* ENFLAME V3.7: fixed-size controls and stable iOS keyboard layout. */
+html,body{touch-action:pan-x pan-y!important;-webkit-text-size-adjust:100%!important}
+@media (max-width:800px){
+  html,body,.app-shell,.app-phone{overscroll-behavior:none!important}
+  input,textarea,select,[contenteditable="true"]{font-size:16px!important;-webkit-text-size-adjust:100%!important}
+  button,a,summary,[role="button"]{touch-action:manipulation!important;min-height:44px}
+  .view{touch-action:pan-y!important}
+  .modal-panel{touch-action:pan-y!important}
+  .chat-composer,#chat-input{transform:none!important}
+  body.keyboard-open .bottom-nav{display:flex!important}
+  body.keyboard-open .chat-list{display:block!important}
+  body.keyboard-open .view{padding-bottom:24px!important}
+  .bottom-nav{flex-shrink:0!important}
+  .chatgpt-import{contain:layout}
+  .chatgpt-import summary{min-height:48px}
+  .chatgpt-import button{min-height:48px}
+  #chat-input{line-height:1.45}
+}

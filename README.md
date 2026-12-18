@@ -17,3 +17,15 @@ Dieses Update baut auf ENFLAME v3.5 auf und erhält die lokale Datenbank (`local
 4. Keine Website-Daten löschen: Mahlzeiten, Gewichte und Favoriten sind nur auf diesem Gerät im Browserspeicher abgelegt.
 
 **Hinweise:** `chatgpt://` ist ein nicht offiziell garantierter Deep-Link. Die Zwischenablage benötigt je nach iOS-Version eine Berechtigung. Die PWA kann die ChatGPT-App nicht zwingen, einen Prompt automatisch einzusetzen oder abzuschicken. Die manuelle Einfügeaktion bleibt notwendig.
+
+
+## V3.7 – Stabilität und iPhone-Bedienung
+- Kein vorgezogener künstlicher Touch-Klick mehr (verhinderte verlässlich getroffene Buttons).
+- Kein Wischwechsel zwischen Tabs mehr; unfertige Mahlzeiten bleiben erhalten.
+- Nach Speichern bleibt „Erfassen“ geöffnet, bereit für die nächste Mahlzeit.
+- Textentwurf bleibt nach einem Neuaufbau der Ansicht erhalten.
+- Alle Eingabefelder auf iPhone mit mindestens 16 px Schriftgröße gegen Safari-Fokuszoom; CSS und iOS-Gestenzoom blockiert, soweit Websites dies technisch dürfen. iOS-Systemlupe/Bedienungshilfen lassen sich nicht durch Web-Code deaktivieren.
+- Tastaturfokus blendet keine großen Bereiche oder Navigationselemente mehr aus.
+- Beim ChatGPT-Import gilt das in der App ausgewählte Datum; abweichendes JSON-Datum wird angezeigt.
+- Keine Scroll-Erzwingung während Diktat oder JSON-Import.
+**Vor Update: Unter Profil eine JSON-Datensicherung exportieren.** Ersetze die Dateien im GitHub-Repository, ohne Safari-Website-Daten zu löschen.

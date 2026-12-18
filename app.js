@@ -1,4 +1,4 @@
-/* ENFLAME Nutrition V2 – gratis, lokal. Optionaler Open-Food-Facts-Abruf nur auf Nutzertipp. */
+/* ENFLAME Nutrition V3.7 – stabilisierte iPhone-Bedienung. Optionaler Open-Food-Facts-Abruf nur auf Nutzertipp. */
 (function(){
 'use strict';
 const KEY='enflame_personal_v1',view=document.getElementById('view'),modalRoot=document.getElementById('modal-root');
@@ -17,6 +17,7 @@ function makeDefault(){return {schema:'enflame-nutrition',version:1,days:{},meal
 function load(){try{const raw=localStorage.getItem(KEY);if(raw){const j=JSON.parse(raw);if(j.schema==='enflame-nutrition'&&j.version===1)return {...makeDefault(),...j,settings:{...makeDefault().settings,...j.settings}}}}catch(e){console.warn('ENFLAME: lokale Daten konnten nicht gelesen werden.',e)}return makeDefault()}
 let db=load(),activeDate=dateToday(),tab='today',historyMode='food',preview=null,previewText='',previewEditId=null,editMealId=null,toastTimer=null,weightDate=null,onlineResults=[],onlineIndex=-1;
 let pendingChatFoods=[]; // Private temporary foods until user confirms ChatGPT import.
+let chatDraft=''; // Keep dictation text if a card or date change re-renders the view.
 const WEIGHT_RANGES=[{days:7,label:'1 Woche'},{days:14,label:'2 Wochen'},{days:30,label:'1 Monat'},{days:90,label:'3 Monate'},{days:180,label:'6 Monate'},{days:365,label:'12 Monate'}];
 let weightRange=String(db.settings.weightRange||'30'),weightChartPoints=[],weightChartPointer=-1;
 function rangeLabel(){return WEIGHT_RANGES.find(x=>String(x.days)===weightRange)?.label||'1 Monat'}
@@ -64,7 +65,7 @@ function renderToday(){const t=total(),targets=macrosTarget(),type=dayType(),mea
  <div class="weight-highlight"><div><strong>Körpergewicht</strong><small>${w?`Letzte Messung · ${displayDate(w.date)}`:'Noch kein Gewicht erfasst'}</small></div><div class="row"><div class="weight-number num">${w?n1(w.value):'—'} <small>kg</small></div><button class="icon-btn" data-action="weight" aria-label="Gewicht eintragen">${ico('plus',17)}</button></div></div>
  <button class="quick-add" data-action="chat"><span class="plus">＋</span><span class="quick-label">Essen schreiben oder diktieren ...</span><span class="mic-tile">${ico('mic',19)}</span></button>`}
 function renderChat(){const meals=dateMeals();return `<div class="eyebrow">ENFLAME Smart Tracking · ${displayDate(activeDate)}</div><h1 class="page-heading">Ernährung erfassen</h1>${datePicker()}
-<div class="chat-composer"><label for="chat-input" class="input-label">Deine Mahlzeit oder Korrektur</label><textarea id="chat-input" placeholder="z. B. 100g ungekochter Reis, 200g TK-Gemüse, 3 Eier ..." autocomplete="off" autocorrect="on" spellcheck="true"></textarea><div class="composer-foot"><span class="hint">Einfach diktieren und auswerten.</span><button type="button" class="primary" data-action="parse">Auswerten ${ico('chevronright',14)}</button></div></div>
+<div class="chat-composer"><label for="chat-input" class="input-label">Deine Mahlzeit oder Korrektur</label><textarea id="chat-input" placeholder="z. B. 100g ungekochter Reis, 200g TK-Gemüse, 3 Eier ..." autocomplete="off" autocorrect="on" spellcheck="true">${esc(chatDraft)}</textarea><div class="composer-foot"><span class="hint">Einfach diktieren und auswerten.</span><button type="button" class="primary" data-action="parse">Auswerten ${ico('chevronright',14)}</button></div></div>
 ${preview?renderPreview():''}
 <details class="chatgpt-import" id="chatgpt-bridge"><summary>Mit ChatGPT prüfen / übernehmen</summary><div class="chatgpt-actions"><button type="button" class="secondary" data-action="ask-chatgpt">${ico('message',18)} ChatGPT-App vorbereiten</button><button type="button" class="secondary" data-action="bridge-show-import">${ico('download',17)} Antwort einfügen</button></div><div id="bridge-import-panel" class="bridge-import-panel" hidden><textarea id="chatgpt-import-input" placeholder="ENFLAME-JSON aus ChatGPT hier einfügen …" spellcheck="false" autocorrect="off" aria-label="ENFLAME-JSON aus ChatGPT einfügen"></textarea><div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="secondary" data-action="paste-chatgpt">Aus Zwischenablage</button><button type="button" class="primary" data-action="import-chatgpt">Mahlzeit prüfen</button></div></div></details>
 <div class="chat-list">${!meals.length&&!preview?`<div class="bubble bot">Du kannst deine Mahlzeit schreiben oder diktieren.</div>`:''}${meals.slice(-4).map(m=>{const t=mealTotals(m.items);return `<div class="bubble user">${esc(m.raw||m.title)}</div><div class="bubble bot">${ico('check',16)} Gespeichert: <strong>${n(t.kcal)} kcal</strong> · ${n(t.p)} g Protein · ${n(t.c)} g KH · ${n(t.f)} g Fett <button class="anchorbtn" data-action="edit-meal" data-id="${esc(m.id)}">Bearbeiten</button></div>`}).join('')}${preview?`<div class="bubble user">${esc(previewText)}</div>`:''}</div>`}
@@ -292,16 +293,17 @@ function importChatGptMeal(){
    if(!matched)pendingChatFoods.push(f);
    items.push({...parser.foodCalc(f,v.quantity,v.unit),foodId:f.id,label:v.name,quantity:v.quantity,unit:v.unit,review:'ChatGPT-Übertragung – Nährwerte prüfen'});
  });
- activeDate=data.date;previewEditId=null;previewText='ChatGPT-Import · '+data.title;
+ const importedDate=data.date; // The selected day in ENFLAME always wins.
+ previewEditId=null;previewText='ChatGPT-Import · '+data.title;
  preview={title:data.title,items,notes:['Aus ChatGPT übernommen. Bitte die Nährwerte mit Verpackung bzw. zuverlässigen Referenzwerten abgleichen.'],pendingLearn:[]};
- nav('chat');document.getElementById('preview-card')?.scrollIntoView({block:'nearest'});
- toast('Import übernommen. Alle Positionen vor dem Speichern prüfen.');
+ nav('chat');
+ toast(importedDate!==activeDate?'Import für den ausgewählten Tag '+displayDate(activeDate)+' vorbereitet (JSON: '+displayDate(importedDate)+').':'Import übernommen. Alle Positionen prüfen.');
 }
 function doParse(){
  const input=document.getElementById('chat-input'),text=input?.value.trim();
  hideFoodSearch();
- if(document.activeElement&&typeof document.activeElement.blur==='function')document.activeElement.blur();
- if(!text){toast('Bitte zuerst Lebensmittel eingeben.');input?.focus();return}
+ // Never blur before processing: it may shift the touch target on iOS.
+ if(!text){toast('Bitte zuerst Lebensmittel eingeben.');return}
  const correction=parser.isCorrection(text);
  if(correction){
    let base=preview?.items,baseTitle=preview?.title||'Mahlzeit';
@@ -323,7 +325,7 @@ function doParse(){
  }else{
    pendingChatFoods=[];previewEditId=null;previewText=text;preview=parser.parse(text,getFoods());preview.title='Mahlzeit';preview.pendingLearn=[];
  }
- render();document.getElementById('preview-card')?.scrollIntoView({block:'nearest',behavior:'auto'});
+ render(); // No forced scroll while iOS keyboard/dictation is settling.
 }
 function rerenderPreview(){const card=document.getElementById('preview-card');if(!card||!preview)return;const title=document.getElementById('meal-name')?.value;preview.title=title||preview.title;card.outerHTML=renderPreview()}
 function refreshMacroPreview(scope,items){const holder=scope?.querySelector('.subtotal');if(!holder)return;const totals=mealTotals(recalcItems(items));holder.innerHTML=['kcal','p','c','f'].map((k,i)=>`<div><strong>${n(totals[k])}</strong><small>${['kcal','Protein','KH','Fett'][i]}</small></div>`).join('');scope.querySelectorAll('.parse-item').forEach((el,i)=>{const t=food(items[i]?.foodId)?parser.foodCalc(food(items[i].foodId),items[i].quantity,items[i].unit):null;const label=el.querySelector('.mini-macros');if(label)label.textContent=t?`${n(t.kcal)} kcal · ${n(t.p)} P · ${n(t.c)} KH · ${n(t.f)} F`:'Bitte ein passendes Lebensmittel auswählen.'});const btn=scope.querySelector('[data-action=save-meal]');if(btn)btn.disabled=!items.length||items.some(x=>!x.foodId||!Number.isFinite(x.quantity)||x.quantity<=0)}
@@ -345,7 +347,9 @@ function saveMeal(){
    }
  }
  if(!save())return;
- preview=null;previewText='';previewEditId=null;nav('today');toast('Mahlzeit gespeichert – Tagesbilanz aktualisiert.');
+ preview=null;previewText='';previewEditId=null;chatDraft='';
+ // Keep the entry screen open: unlimited successive meals without navigation.
+ nav('chat');toast('Mahlzeit gespeichert – bereit für die nächste Mahlzeit.');
 }
 let editDraft=null;
 function showEditMeal(id){const meal=db.meals.find(x=>x.id===id);if(!meal)return;editMealId=id;editDraft=structuredClone(meal);drawEditMeal()}
@@ -390,6 +394,7 @@ view.addEventListener('click',event=>{const choice=event.target.closest('[data-f
  if(a==='reset'){if(!confirm('Alle Daten unwiderruflich löschen? Bitte vorher Backup exportieren.'))return;if(!confirm('Wirklich ALLE lokalen Trackingdaten löschen?'))return;db=makeDefault();save();activeDate=dateToday();nav('today');toast('Alle lokalen Daten wurden gelöscht.');return}
 });
 view.addEventListener('input',event=>{const el=event.target;
+ if(el.id==='chat-input'){chatDraft=el.value;return;}
  if(preview&&el.hasAttribute('data-preview-search')){updateFoodSearch(el);return;}
  if(preview&&el.hasAttribute('data-preview-qty')){const i=Number(el.getAttribute('data-preview-qty'));updateItem(preview.items[i],'qty',el.value);refreshMacroPreview(document.getElementById('preview-card'),preview.items)}});
 view.addEventListener('change',event=>{const el=event.target;
@@ -403,56 +408,24 @@ if(el.id==='edit-meal-title'){editDraft.title=el.value;return}if(el.hasAttribute
 modalRoot.addEventListener('change',event=>{if(!editDraft)return;const el=event.target;const k=['edit-food','edit-unit'].find(k=>el.hasAttribute('data-'+k));if(!k)return;updateItem(editDraft.items[Number(el.getAttribute('data-'+k))],k.split('-')[1],el.value);editDraft.items=recalcItems(editDraft.items);const title=document.getElementById('edit-meal-title')?.value;if(title)editDraft.title=title;drawEditMeal()});
 modalRoot.addEventListener('click',event=>{const btn=event.target.closest('[data-action="remove-edit-item"]');if(btn){editDraft.items.splice(+btn.dataset.index,1);drawEditMeal()}});
 
-// iPhone/Safari can swallow the first tap while the keyboard is open.
-// Trigger buttons on touch pointer-down so actions like "Auswerten" always respond immediately.
-let fastTapAt=0,fastTapRecord=null;
-// A synthetic click on pointerdown must suppress the later native touch click.
-// Otherwise one tap can unintentionally save a meal twice.
+// V3.7: One physical tap = one native click. Never synthesize a click on
+// pointerdown: iOS can move controls as the keyboard closes, so down and up
+// may land on different actions. Dedupe truly repeated clicks only.
+const lastActions=new Map();
 document.addEventListener('click',event=>{
- if(!event.isTrusted||!fastTapRecord)return;
- const elapsed=Date.now()-fastTapRecord.time;
- if(elapsed>0&&elapsed<380&&(!('pointerId' in event)||event.pointerId===fastTapRecord.pointerId)){
-  event.preventDefault();event.stopImmediatePropagation();fastTapRecord=null;
- }
+ const btn=event.target.closest('button[data-action],button[data-modal],button[data-nav]');
+ if(!btn)return;
+ const action=btn.dataset.action||btn.dataset.modal||btn.dataset.nav;
+ // Do not suppress deliberate taps on date navigation or editing controls.
+ if(!['parse','save-meal','import-chatgpt','ask-chatgpt','save-edit','delete-meal','save-weight'].includes(action))return;
+ const prev=lastActions.get(btn),now=Date.now();
+ if(prev&&now-prev<650){event.preventDefault();event.stopImmediatePropagation();return}
+ lastActions.set(btn,now);
 },true);
-function enableFastTap(root){
- if(!root)return;
- root.addEventListener('pointerdown',event=>{
-  if(event.pointerType!=='touch')return;
-  const target=event.target.closest('[data-action],[data-food-choice],[data-modal],[data-nav]');
-  if(!target||event.target.closest('input,textarea,select'))return;
-  const now=Date.now();
-  if(now-fastTapAt<320)return;
-  fastTapAt=now;
-  fastTapRecord={time:now,pointerId:event.pointerId};
-  event.preventDefault();
-  target.click();
- },{passive:false});
-}
-enableFastTap(view);
-enableFastTap(modalRoot);
-enableFastTap(document.querySelector('.bottom-nav'));
 
 document.querySelectorAll('[data-nav]').forEach(x=>x.addEventListener('click',()=>{preview=null;previewEditId=null;pendingChatFoods=[];nav(x.dataset.nav)}));
-// Main-tab swipe navigation: no interference with vertical scrolling, forms or modal interactions.
-const NAV_ORDER=['today','chat','history','settings'];
-let gestureStart=null;
-view.addEventListener('touchstart',e=>{
- if(e.touches.length!==1||modalRoot.firstElementChild||e.target.closest('input,textarea,select,button,a,[contenteditable],.food-picker,.food-suggestions,.segmented,.spark')){gestureStart=null;return}
- const t=e.touches[0];gestureStart={x:t.clientX,y:t.clientY,time:Date.now()};
-},{passive:true});
-view.addEventListener('touchmove',e=>{if(gestureStart&&e.touches.length!==1)gestureStart=null},{passive:true});
-view.addEventListener('touchcancel',()=>{gestureStart=null},{passive:true});
-view.addEventListener('touchend',e=>{
- if(!gestureStart||e.changedTouches.length!==1){gestureStart=null;return}
- const g=gestureStart;gestureStart=null;
- if(modalRoot.firstElementChild||Date.now()-g.time>1100)return;
- const t=e.changedTouches[0],dx=t.clientX-g.x,dy=t.clientY-g.y;
- if(Math.abs(dx)<75||Math.abs(dx)<Math.abs(dy)*1.6||Math.abs(dy)>85)return;
- const next=NAV_ORDER.indexOf(tab)+(dx<0?1:-1);
- if(next<0||next>=NAV_ORDER.length)return;
- preview=null;previewEditId=null;nav(NAV_ORDER[next]);
-},{passive:true});
+// Navigation only through explicit bottom-nav taps. Horizontal swipe
+// switching was removed because it could discard an unfinished meal.
 // The weight graph is a read-only pointer surface; touches never edit measurements.
 view.addEventListener('pointerdown',e=>{
  const svg=e.target.closest('[data-weight-chart]');if(!svg)return;
@@ -496,6 +469,11 @@ document.addEventListener('focusout',()=>{
   if(!isTextControl(document.activeElement))document.body.classList.remove('keyboard-open');
  },350);
 });
+// Prevent Safari gesture zoom (pinch) inside the app. iOS still controls
+// OS-level accessibility zoom; that cannot be disabled by a website.
+for(const type of ['gesturestart','gesturechange','gestureend']){
+ document.addEventListener(type,event=>event.preventDefault(),{passive:false});
+}
 // Do not mutate viewport CSS variables, force scrollIntoView or call scrollTo
 // while a text input is focused. Let the OS move the visual viewport once.
 if('serviceWorker'in navigator&&location.protocol.startsWith('http'))window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=3.6.0').catch(e=>console.warn('Offline-Serviceworker nicht aktiviert',e)));
